@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
-import { X, Upload, CheckCircle2, Trash2 } from 'lucide-react';
+import { X, Upload, CheckCircle2, Trash2, MapPin } from 'lucide-react';
 import {
   CITY_WARDS,
+  DISTRICT_ADDRESSES,
   ISSUE_CATEGORIES,
+  getDistrictAddress,
   getDistrictCoordinates,
+  getDistrictLandmark,
 } from '../types';
 import type {
   AuthUser,
@@ -64,7 +67,7 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [ward, setWard] = useState<CityWard>(initialDistrict);
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(() => getDistrictAddress(initialDistrict));
   const [coords, setCoords] = useState<{ x: number; y: number }>(() =>
     getDistrictCoordinates(initialDistrict)
   );
@@ -73,6 +76,13 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedIssue, setSubmittedIssue] = useState<PublicIssue | null>(null);
+
+  const syncDistrictAddress = (prevDist: CityWard, nextDist: CityWard) => {
+    const prevDefault = getDistrictAddress(prevDist);
+    if (!address.trim() || address.trim() === prevDefault) {
+      setAddress(getDistrictAddress(nextDist));
+    }
+  };
 
   const handlePhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -234,49 +244,73 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
                 maxLength={140}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g., Fallen tree branch blocking sidewalk on Elm St"
+                placeholder="e.g., Waterlogged pothole or faulty streetlight near main junction"
                 className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
 
             {/* District & Street Address */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="report-ward" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Tamil Nadu District
-                </label>
-                <select
-                  id="report-ward"
-                  value={ward}
-                  onChange={(e) => {
-                    const nextDist = e.target.value as CityWard;
-                    setWard(nextDist);
-                    setCoords(getDistrictCoordinates(nextDist));
-                  }}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
-                >
-                  {CITY_WARDS.map((w) => (
-                    <option key={w} value={w}>
-                      {w}
-                    </option>
-                  ))}
-                </select>
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="report-ward" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Tamil Nadu District
+                  </label>
+                  <select
+                    id="report-ward"
+                    value={ward}
+                    onChange={(e) => {
+                      const nextDist = e.target.value as CityWard;
+                      syncDistrictAddress(ward, nextDist);
+                      setWard(nextDist);
+                      setCoords(getDistrictCoordinates(nextDist));
+                    }}
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
+                  >
+                    {CITY_WARDS.map((w) => (
+                      <option key={w} value={w}>
+                        {w}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="report-address" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    District &amp; Street Address
+                  </label>
+                  <input
+                    id="report-address"
+                    type="text"
+                    required
+                    maxLength={180}
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder={`e.g., ${getDistrictLandmark(ward)}`}
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label htmlFor="report-address" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Street, Taluk, or Landmark
-                </label>
-                <input
-                  id="report-address"
-                  type="text"
-                  required
-                  maxLength={180}
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="e.g., Anna Salai near Gemini Flyover"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
-                />
+              <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-start gap-2 text-slate-700 min-w-0">
+                  <MapPin className="w-3.5 h-3.5 text-blue-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <span className="font-semibold text-slate-900">
+                      {ward} District Address (PIN {DISTRICT_ADDRESSES[ward].pincode}):
+                    </span>{' '}
+                    <span className="text-slate-600">{getDistrictAddress(ward)}</span>
+                  </div>
+                </div>
+                {address.trim() !== getDistrictAddress(ward) && (
+                  <button
+                    type="button"
+                    onClick={() => setAddress(getDistrictAddress(ward))}
+                    className="text-xs font-semibold text-blue-700 hover:text-blue-800 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Use district address
+                  </button>
+                )}
               </div>
             </div>
 
@@ -292,6 +326,7 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
                 selectedDistrict={ward}
                 onPickCoords={(newCoords, inferredDistrict) => {
                   setCoords(newCoords);
+                  syncDistrictAddress(ward, inferredDistrict);
                   setWard(inferredDistrict);
                 }}
               />

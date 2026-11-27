@@ -132,6 +132,213 @@ export function findNearestDistrict(x: number, y: number): TamilNaduDistrict {
   return best.name;
 }
 
+export interface DistrictAddressInfo {
+  officeAddress: string;
+  landmark: string;
+  pincode: string;
+}
+
+export const DISTRICT_ADDRESSES: Record<TamilNaduDistrict, DistrictAddressInfo> = {
+  Ariyalur: {
+    officeAddress: 'Jayankondam - Trichy Main Rd, Collectorate Campus, Ariyalur, Tamil Nadu 621704',
+    landmark: 'Kamarajar Tidal Park Rd, Ariyalur',
+    pincode: '621704',
+  },
+  Chengalpattu: {
+    officeAddress: 'GST Road, Collectorate Campus, Chengalpattu, Tamil Nadu 603001',
+    landmark: 'Anna Salai near Old Bus Stand, Chengalpattu',
+    pincode: '603001',
+  },
+  Chennai: {
+    officeAddress: 'Singaravelar Maaligai, Rajaji Salai, George Town, Chennai, Tamil Nadu 600001',
+    landmark: 'Anna Salai near Gemini Flyover, Chennai',
+    pincode: '600001',
+  },
+  Coimbatore: {
+    officeAddress: 'State Bank Road, Collectorate Campus, Gopalapuram, Coimbatore, Tamil Nadu 641018',
+    landmark: 'Avinashi Road near Gandhipuram Flyover, Coimbatore',
+    pincode: '641018',
+  },
+  Cuddalore: {
+    officeAddress: 'Beach Road, Collectorate Campus, Manjakuppam, Cuddalore, Tamil Nadu 607001',
+    landmark: 'Bharathi Road near Town Hall, Cuddalore',
+    pincode: '607001',
+  },
+  Dharmapuri: {
+    officeAddress: 'Salem Main Road, Collectorate Campus, Dharmapuri, Tamil Nadu 636705',
+    landmark: 'Nethaji Bypass Road, Dharmapuri',
+    pincode: '636705',
+  },
+  Dindigul: {
+    officeAddress: 'Velu Nachiyar Valagam, Collectorate Complex, Dindigul, Tamil Nadu 624004',
+    landmark: 'Palani Road near Bus Stand, Dindigul',
+    pincode: '624004',
+  },
+  Erode: {
+    officeAddress: 'Perundurai Road, Collectorate Campus, Erode, Tamil Nadu 638011',
+    landmark: 'Mettur Road near Brough Road Junction, Erode',
+    pincode: '638011',
+  },
+  Kallakurichi: {
+    officeAddress: 'Salem Main Road, Collectorate Campus, Kallakurichi, Tamil Nadu 606202',
+    landmark: 'Durugam Road near Four Road Junction, Kallakurichi',
+    pincode: '606202',
+  },
+  Kanchipuram: {
+    officeAddress: 'Vandavasi Road, Collectorate Campus, Kanchipuram, Tamil Nadu 631501',
+    landmark: 'Gandhi Road near Theradi, Kanchipuram',
+    pincode: '631501',
+  },
+  Kanyakumari: {
+    officeAddress: 'Collectorate Campus, Nagercoil, Kanyakumari, Tamil Nadu 629001',
+    landmark: 'MS Road near Vadasery, Nagercoil, Kanyakumari',
+    pincode: '629001',
+  },
+  Karur: {
+    officeAddress: 'Thanthonimalai, Collectorate Campus, Karur, Tamil Nadu 639007',
+    landmark: 'Kovai Road near Light House Corner, Karur',
+    pincode: '639007',
+  },
+  Krishnagiri: {
+    officeAddress: 'Rayakottai Road, Collectorate Campus, Krishnagiri, Tamil Nadu 635115',
+    landmark: 'Chennai-Bengaluru Bypass near Roundana, Krishnagiri',
+    pincode: '635115',
+  },
+  Madurai: {
+    officeAddress: 'Alagar Kovil Main Road, Collectorate Campus, Madurai, Tamil Nadu 625020',
+    landmark: 'KK Nagar 80 Feet Road near Mattuthavani, Madurai',
+    pincode: '625020',
+  },
+  Mayiladuthurai: {
+    officeAddress: 'Pattamangala Street, Collectorate Area, Mayiladuthurai, Tamil Nadu 609001',
+    landmark: 'Kaveri Nagar Main Rd, Mayiladuthurai',
+    pincode: '609001',
+  },
+  Nagapattinam: {
+    officeAddress: 'Public Office Road, Velipalayam, Nagapattinam, Tamil Nadu 611001',
+    landmark: 'Neela South Street near Railway Station, Nagapattinam',
+    pincode: '611001',
+  },
+  Namakkal: {
+    officeAddress: 'Tiruchengode Road, Collectorate Campus, Namakkal, Tamil Nadu 637003',
+    landmark: 'Salem Road near Park Road Junction, Namakkal',
+    pincode: '637003',
+  },
+  Nilgiris: {
+    officeAddress: 'Fingerpost, Collectorate Campus, Udhagamandalam (Ooty), Nilgiris, Tamil Nadu 643001',
+    landmark: 'Charing Cross Commercial Road, Udhagamandalam, Nilgiris',
+    pincode: '643001',
+  },
+  Perambalur: {
+    officeAddress: 'Thuraimangalam, Collectorate Campus, Perambalur, Tamil Nadu 621212',
+    landmark: 'Trichy Main Road near New Bus Stand, Perambalur',
+    pincode: '621212',
+  },
+  Pudukkottai: {
+    officeAddress: 'Madurai Road, Collectorate Campus, Pudukkottai, Tamil Nadu 622005',
+    landmark: 'East Main Street near Old Palace, Pudukkottai',
+    pincode: '622005',
+  },
+  Ramanathapuram: {
+    officeAddress: 'Madurai - Rameswaram NH, Sethupathi Nagar, Ramanathapuram, Tamil Nadu 623503',
+    landmark: 'Salai Street near Aranmanai, Ramanathapuram',
+    pincode: '623503',
+  },
+  Ranipet: {
+    officeAddress: 'Kellys Road, Collectorate Campus, Ranipet, Tamil Nadu 632401',
+    landmark: 'Arcot Road near Muthukadai Junction, Ranipet',
+    pincode: '632401',
+  },
+  Salem: {
+    officeAddress: 'Fort Main Road, Collectorate Campus, Salem, Tamil Nadu 636001',
+    landmark: 'Omalur Main Road near Five Roads, Salem',
+    pincode: '636001',
+  },
+  Sivaganga: {
+    officeAddress: 'Maruthupandiar Nagar, Collectorate Campus, Sivaganga, Tamil Nadu 630562',
+    landmark: 'Nehru Bazaar Main Road, Sivaganga',
+    pincode: '630562',
+  },
+  Tenkasi: {
+    officeAddress: 'Tirunelveli - Shencottai Rd, Collectorate Campus, Tenkasi, Tamil Nadu 627811',
+    landmark: 'Swamy Sannathi Street near New Bus Stand, Tenkasi',
+    pincode: '627811',
+  },
+  Thanjavur: {
+    officeAddress: 'Trichy - Thanjavur NH, Pillayarpatti, Thanjavur, Tamil Nadu 613010',
+    landmark: 'Medical College Road near Big Temple, Thanjavur',
+    pincode: '613010',
+  },
+  Theni: {
+    officeAddress: 'Madurai - Cumbum NH, Collectorate Campus, Theni, Tamil Nadu 625531',
+    landmark: 'Periyakulam Road near Nehruji Statue, Theni',
+    pincode: '625531',
+  },
+  Thoothukudi: {
+    officeAddress: 'Korampallam, Collectorate Campus, Thoothukudi, Tamil Nadu 628101',
+    landmark: 'Palayamkottai Road near VVD Signal, Thoothukudi',
+    pincode: '628101',
+  },
+  Tiruchirappalli: {
+    officeAddress: 'Raja Colony, Cantonment, Tiruchirappalli, Tamil Nadu 620001',
+    landmark: 'Salai Road near Thillai Nagar, Tiruchirappalli',
+    pincode: '620001',
+  },
+  Tirunelveli: {
+    officeAddress: 'Kokkirakulam, Collectorate Campus, Tirunelveli, Tamil Nadu 627009',
+    landmark: 'Trivandrum Road near Palayamkottai Market, Tirunelveli',
+    pincode: '627009',
+  },
+  Tirupattur: {
+    officeAddress: 'Tirupattur - Vaniyambadi Rd, Collectorate Campus, Tirupattur, Tamil Nadu 635601',
+    landmark: 'Krishnagiri Main Road near Bus Stand, Tirupattur',
+    pincode: '635601',
+  },
+  Tiruppur: {
+    officeAddress: 'Palladam Road, Karuppa Gaundanpalayam, Tiruppur, Tamil Nadu 641604',
+    landmark: 'Avinashi Road near Kumaran Memorial, Tiruppur',
+    pincode: '641604',
+  },
+  Tiruvallur: {
+    officeAddress: 'Tiruttani High Road, Collectorate Campus, Tiruvallur, Tamil Nadu 602001',
+    landmark: 'JN Road near Oil Mill Junction, Tiruvallur',
+    pincode: '602001',
+  },
+  Tiruvannamalai: {
+    officeAddress: 'Vengikkal, Collectorate Campus, Tiruvannamalai, Tamil Nadu 606604',
+    landmark: 'Polur Road near Girivalam Path, Tiruvannamalai',
+    pincode: '606604',
+  },
+  Tiruvarur: {
+    officeAddress: 'Vilamal, Collectorate Campus, Tiruvarur, Tamil Nadu 610004',
+    landmark: 'Thanjavur Main Road near Kamalalayam, Tiruvarur',
+    pincode: '610004',
+  },
+  Vellore: {
+    officeAddress: 'Sathuvachari, Collectorate Campus, Vellore, Tamil Nadu 632009',
+    landmark: 'Katpadi Main Road near CMC Junction, Vellore',
+    pincode: '632009',
+  },
+  Villupuram: {
+    officeAddress: 'Trichy Trunk Road, Collectorate Campus, Villupuram, Tamil Nadu 605602',
+    landmark: 'Nehruji Road near Signal Post, Villupuram',
+    pincode: '605602',
+  },
+  Virudhunagar: {
+    officeAddress: 'Madurai Road, Collectorate Campus, Virudhunagar, Tamil Nadu 626002',
+    landmark: 'Katcheri Road near Old Bus Stand, Virudhunagar',
+    pincode: '626002',
+  },
+};
+
+export function getDistrictAddress(district: TamilNaduDistrict): string {
+  return DISTRICT_ADDRESSES[district]?.officeAddress ?? `${district}, Tamil Nadu`;
+}
+
+export function getDistrictLandmark(district: TamilNaduDistrict): string {
+  return DISTRICT_ADDRESSES[district]?.landmark ?? `Main Road, ${district}`;
+}
+
 export interface AuthUser {
   id: string;
   name: string;
