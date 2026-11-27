@@ -36,7 +36,7 @@ export function AuthModal({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [ward, setWard] = useState<CityWard>('Maple Ward');
+  const [ward, setWard] = useState<CityWard>('Chennai');
   const [department, setDepartment] = useState<MunicipalDepartment>('Public Works - Paving');
 
   const [submitting, setSubmitting] = useState(false);
@@ -231,7 +231,7 @@ export function AuthModal({
             {mode === 'signup' && role === 'citizen' && (
               <div>
                 <label htmlFor="auth-ward" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Home Neighborhood Ward
+                  Home District (Tamil Nadu)
                 </label>
                 <select
                   id="auth-ward"

@@ -5,6 +5,9 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import {
+  TAMIL_NADU_DISTRICTS,
+} from './src/types.ts';
 import type {
   AuthUser,
   CityWard,
@@ -63,13 +66,7 @@ const VALID_CATEGORIES = new Set<string>([
   'Sidewalks & Signage',
 ]);
 
-const VALID_WARDS = new Set<string>([
-  'Maple Ward',
-  'Oakridge',
-  'Harborview',
-  'Cedar Heights',
-  'Civic Center',
-]);
+const VALID_WARDS = new Set<string>(TAMIL_NADU_DISTRICTS);
 
 const VALID_STATUSES = new Set<string>(['Open', 'In Progress', 'Resolved']);
 const VALID_PRIORITIES = new Set<string>(['Routine', 'Elevated', 'Safety Hazard']);
@@ -367,7 +364,7 @@ export function createApiApp(): Express {
       }
 
       if (role === 'citizen' && ward && !VALID_WARDS.has(ward)) {
-        res.status(400).json({ error: 'Please select a valid neighborhood ward.' });
+        res.status(400).json({ error: 'Please select a valid Tamil Nadu district.' });
         return;
       }
 
@@ -393,7 +390,7 @@ export function createApiApp(): Express {
           name,
           email,
           role,
-          ward: role === 'citizen' ? (ward || 'Civic Center') : undefined,
+          ward: role === 'citizen' ? (ward || 'Chennai') : undefined,
           department: role === 'employee' ? department : undefined,
           passwordHash: hashSecret(password),
           createdAt: new Date().toISOString(),
@@ -525,11 +522,11 @@ export function createApiApp(): Express {
         return;
       }
       if (!VALID_WARDS.has(ward)) {
-        res.status(400).json({ error: 'Please select a valid neighborhood ward.' });
+        res.status(400).json({ error: 'Please select a valid Tamil Nadu district.' });
         return;
       }
       if (address.length < 4) {
-        res.status(400).json({ error: 'Please provide a street address or cross-street.' });
+        res.status(400).json({ error: 'Please provide a street address or landmark.' });
         return;
       }
       if (!VALID_PRIORITIES.has(priority)) {
@@ -539,11 +536,11 @@ export function createApiApp(): Express {
 
       const rawCoords = body.coordinates ?? {};
       const x = typeof rawCoords.x === 'number' && Number.isFinite(rawCoords.x)
-        ? Math.max(6, Math.min(94, Math.round(rawCoords.x)))
-        : 50;
+        ? Math.max(4, Math.min(96, Math.round(rawCoords.x)))
+        : 58;
       const y = typeof rawCoords.y === 'number' && Number.isFinite(rawCoords.y)
-        ? Math.max(8, Math.min(92, Math.round(rawCoords.y)))
-        : 50;
+        ? Math.max(4, Math.min(121, Math.round(rawCoords.y)))
+        : 63;
 
       let photoUrl: string | null = null;
       if (typeof body.photoUrl === 'string' && body.photoUrl.length > 0) {

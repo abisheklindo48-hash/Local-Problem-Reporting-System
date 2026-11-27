@@ -241,7 +241,7 @@ export default function App() {
               <span className="font-medium text-slate-700">
                 {currentUser.role === 'employee'
                   ? `Municipal Employee (${currentUser.department})`
-                  : `Citizen (${currentUser.ward || 'All Wards'})`}
+                  : `Citizen (${currentUser.ward || 'Tamil Nadu'})`}
               </span>
             </div>
           ) : (
@@ -285,13 +285,13 @@ export default function App() {
                 {/* Left Proposition */}
                 <div className="lg:col-span-6 flex flex-col justify-center py-2">
                   <p className="text-xs font-semibold text-blue-700 tracking-wide mb-2.5">
-                    311 Public Works &amp; Neighborhood Ledger
+                    Tamil Nadu Public Works &amp; Civic Ledger
                   </p>
                   <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold text-slate-900 leading-[1.12] tracking-tight text-balance">
-                    Report local street, lighting, and drainage problems directly to city crews.
+                    Report local street, lighting, and drainage problems across all 38 districts of Tamil Nadu.
                   </h1>
                   <p className="mt-4 text-base text-slate-600 leading-relaxed max-w-xl">
-                    Pin the exact intersection, attach a field photo, and follow every dispatch update from submission through repair. Citizens verify active hazards while municipal employees manage crew dispatch.
+                    Pin the exact district and street, attach a field photo, and follow every dispatch update from submission through repair. Citizens verify active hazards while municipal employees manage crew dispatch.
                   </p>
 
                   <div className="mt-6 flex flex-wrap items-center gap-4">
@@ -318,14 +318,14 @@ export default function App() {
                     {!heroImgError ? (
                       <img
                         src="/src/assets/images/hero_civic_street_1795775227922.jpg"
-                        alt="Neighborhood intersection in Maple Ward with crosswalks and street trees"
+                        alt="Urban street intersection in Tamil Nadu with crosswalks and street trees"
                         referrerPolicy="no-referrer"
                         onError={() => setHeroImgError(true)}
                         className="w-full h-full object-cover"
                       />
                     ) : (
                       <div className="w-full h-full bg-gradient-to-br from-slate-200 to-slate-100 flex items-center justify-center text-slate-500 text-sm">
-                        Maple Ward &amp; Oakridge Street Grid
+                        Tamil Nadu · 38 Districts Civic Network
                       </div>
                     )}
                     <div
@@ -334,7 +334,7 @@ export default function App() {
                     />
                     <div className="absolute bottom-4 left-5 right-5 flex flex-wrap items-center justify-between gap-2 text-xs text-white">
                       <span className="font-medium">
-                        Maple St &amp; 10th Ave · Five Municipal Wards Covered
+                        Tamil Nadu Civic Portal · All 38 Districts Covered
                       </span>
                       <span className="font-mono text-white/90 tabular-nums">
                         Public Works Portal
@@ -434,10 +434,10 @@ export default function App() {
                     <select
                       value={wardFilter}
                       onChange={(e) => setWardFilter(e.target.value)}
-                      aria-label="Filter by neighborhood ward"
+                      aria-label="Filter by Tamil Nadu district"
                       className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-blue-700"
                     >
-                      <option value="All">All Wards</option>
+                      <option value="All">All Districts (TN)</option>
                       {CITY_WARDS.map((w) => (
                         <option key={w} value={w}>
                           {w}
@@ -521,7 +521,7 @@ export default function App() {
                   <p className="mt-1.5 text-sm text-slate-600">
                     {issues.length === 0
                       ? 'Be the first resident or crew member to log a local street, lighting, or park issue.'
-                      : 'Adjust your ward, category, or search filters, or submit a new local issue for municipal inspection.'}
+                      : 'Adjust your district, category, or search filters, or submit a new local issue for municipal inspection.'}
                   </p>
                   <div className="mt-5 flex items-center justify-center gap-3">
                     {issues.length > 0 && (
@@ -551,10 +551,10 @@ export default function App() {
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <h1 className="font-display text-2xl font-bold text-slate-900">
-                    Neighborhood Problem Map
+                    Tamil Nadu District Problem Map
                   </h1>
                   <p className="text-sm text-slate-600 mt-1">
-                    Geographic overview of open, in-progress, and resolved municipal issues across all five wards.
+                    Statewide overview of open, in-progress, and resolved local issues across all 38 districts of Tamil Nadu.
                   </p>
                 </div>
               </div>
@@ -563,6 +563,7 @@ export default function App() {
                 mode="explore"
                 onSelectIssue={(item) => setSelectedIssueId(item.id)}
                 onToggleUpvote={handleToggleUpvote}
+                onRequestReport={handleOpenReport}
               />
             </div>
           )}
@@ -618,10 +619,10 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-display font-semibold text-slate-900">CivicLedger</span>
             <span aria-hidden="true">·</span>
-            <span>Municipal 311 Problem Reporting Portal</span>
+            <span>Tamil Nadu Civic Problem Reporting Portal</span>
           </div>
           <p className="text-slate-600">
-            For life-threatening emergencies, active gas leaks, or downed live wires, call 911 immediately.
+            For life-threatening emergencies, active gas leaks, or downed live wires, call 112 immediately.
           </p>
         </div>
       </footer>

@@ -4,6 +4,7 @@ import { X, Upload, CheckCircle2, Trash2 } from 'lucide-react';
 import {
   CITY_WARDS,
   ISSUE_CATEGORIES,
+  getDistrictCoordinates,
 } from '../types';
 import type {
   AuthUser,
@@ -58,12 +59,15 @@ async function compressImageFile(file: File): Promise<string> {
 }
 
 export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssueModalProps) {
+  const initialDistrict: CityWard = currentUser.ward || 'Chennai';
   const [category, setCategory] = useState<IssueCategory>('Roads & Potholes');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [ward, setWard] = useState<CityWard>(currentUser.ward || 'Maple Ward');
+  const [ward, setWard] = useState<CityWard>(initialDistrict);
   const [address, setAddress] = useState('');
-  const [coords, setCoords] = useState<{ x: number; y: number }>({ x: 32, y: 36 });
+  const [coords, setCoords] = useState<{ x: number; y: number }>(() =>
+    getDistrictCoordinates(initialDistrict)
+  );
   const [priority, setPriority] = useState<IssuePriority>('Routine');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -235,16 +239,20 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
               />
             </div>
 
-            {/* Ward & Street Address */}
+            {/* District & Street Address */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="report-ward" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Neighborhood Ward
+                  Tamil Nadu District
                 </label>
                 <select
                   id="report-ward"
                   value={ward}
-                  onChange={(e) => setWard(e.target.value as CityWard)}
+                  onChange={(e) => {
+                    const nextDist = e.target.value as CityWard;
+                    setWard(nextDist);
+                    setCoords(getDistrictCoordinates(nextDist));
+                  }}
                   className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
                 >
                   {CITY_WARDS.map((w) => (
@@ -257,7 +265,7 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
 
               <div>
                 <label htmlFor="report-address" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Street Address or Cross-Street
+                  Street, Taluk, or Landmark
                 </label>
                 <input
                   id="report-address"
@@ -266,7 +274,7 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
                   maxLength={180}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="e.g., 210 Oak Ave near 4th St"
+                  placeholder="e.g., Anna Salai near Gemini Flyover"
                   className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
                 />
               </div>
@@ -275,15 +283,16 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
             {/* Interactive Pin Drop */}
             <div>
               <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Pin Exact Location on District Grid
+                Pin Exact Location on Tamil Nadu Map
               </span>
               <DistrictMap
                 issues={[]}
                 mode="pick"
                 pickedCoords={coords}
-                onPickCoords={(newCoords, inferredWard) => {
+                selectedDistrict={ward}
+                onPickCoords={(newCoords, inferredDistrict) => {
                   setCoords(newCoords);
-                  setWard(inferredWard);
+                  setWard(inferredDistrict);
                 }}
               />
             </div>
