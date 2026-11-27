@@ -1,25 +1,26 @@
 import type {
+  AuthConfigStatus,
+  AuthUser,
+  CityWard,
   CreateIssuePayload,
   IssuePriority,
   IssueStatus,
   MunicipalDepartment,
   PublicIssue,
+  UserRole,
 } from '../types';
 
-const VOTER_KEY = 'civicledger_voter_id';
 const MY_REPORTS_KEY = 'civicledger_my_reports';
 
-export function getVoterId(): string {
-  try {
-    let id = localStorage.getItem(VOTER_KEY);
-    if (!id) {
-      id = `v-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
-      localStorage.setItem(VOTER_KEY, id);
-    }
-    return id;
-  } catch {
-    return 'guest-voter';
-  }
+// Held strictly in JS memory (never written to localStorage/sessionStorage)
+let memoryAuthToken: string | null = null;
+
+export function setAuthToken(token: string | null): void {
+  memoryAuthToken = token;
+}
+
+export function getAuthToken(): string | null {
+  return memoryAuthToken;
 }
 
 export function getSavedTrackingIds(): string[] {
@@ -44,11 +45,64 @@ export function saveTrackingId(trackingId: string): void {
   }
 }
 
-function buildHeaders(): HeadersInit {
-  return {
-    'Content-Type': 'application/json',
-    'x-voter-id': getVoterId(),
-  };
+function buildHeaders(includeJson = true): HeadersInit {
+  const headers: Record<string, string> = {};
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (memoryAuthToken) {
+    headers['Authorization'] = `Bearer ${memoryAuthToken}`;
+  }
+  return headers;
+}
+
+export async function fetchAuthConfig(): Promise<AuthConfigStatus> {
+  const res = await fetch('/api/auth/config');
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Unable to load sign-in options.');
+  }
+  return data;
+}
+
+export async function signupAccount(payload: {
+  role: UserRole;
+  name: string;
+  email: string;
+  password: string;
+  ward?: CityWard;
+  department?: MunicipalDepartment;
+  accessCode?: string;
+}): Promise<{ token: string; user: AuthUser }> {
+  const res = await fetch('/api/auth/signup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Unable to create account.');
+  }
+  setAuthToken(data.token);
+  return data;
+}
+
+export async function loginAccount(payload: {
+  role: UserRole;
+  email: string;
+  password: string;
+}): Promise<{ token: string; user: AuthUser }> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Unable to sign in.');
+  }
+  setAuthToken(data.token);
+  return data;
 }
 
 export async function fetchIssues(filters?: {
@@ -65,7 +119,7 @@ export async function fetchIssues(filters?: {
 
   const qs = params.toString();
   const res = await fetch(`/api/issues${qs ? `?${qs}` : ''}`, {
-    headers: { 'x-voter-id': getVoterId() },
+    headers: buildHeaders(false),
   });
   const data = await res.json();
   if (!res.ok) {
@@ -76,7 +130,7 @@ export async function fetchIssues(filters?: {
 
 export async function lookupIssueByTracking(trackingOrId: string): Promise<PublicIssue> {
   const res = await fetch(`/api/issues/${encodeURIComponent(trackingOrId.trim())}`, {
-    headers: { 'x-voter-id': getVoterId() },
+    headers: buildHeaders(false),
   });
   const data = await res.json();
   if (!res.ok) {
@@ -88,7 +142,7 @@ export async function lookupIssueByTracking(trackingOrId: string): Promise<Publi
 export async function createIssue(payload: CreateIssuePayload): Promise<PublicIssue> {
   const res = await fetch('/api/issues', {
     method: 'POST',
-    headers: buildHeaders(),
+    headers: buildHeaders(true),
     body: JSON.stringify(payload),
   });
   const data = await res.json();
@@ -102,7 +156,7 @@ export async function createIssue(payload: CreateIssuePayload): Promise<PublicIs
 export async function toggleUpvote(issueId: string): Promise<PublicIssue> {
   const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/upvote`, {
     method: 'POST',
-    headers: buildHeaders(),
+    headers: buildHeaders(true),
   });
   const data = await res.json();
   if (!res.ok) {
@@ -113,11 +167,11 @@ export async function toggleUpvote(issueId: string): Promise<PublicIssue> {
 
 export async function addIssueComment(
   issueId: string,
-  payload: { authorName: string; authorRole: 'Resident' | 'Municipal Crew'; body: string }
+  payload: { body: string }
 ): Promise<PublicIssue> {
   const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/comments`, {
     method: 'POST',
-    headers: buildHeaders(),
+    headers: buildHeaders(true),
     body: JSON.stringify(payload),
   });
   const data = await res.json();
@@ -134,12 +188,11 @@ export async function updateIssueTriage(
     priority: IssuePriority;
     assignedDepartment: MunicipalDepartment;
     officialNote?: string;
-    actorName?: string;
   }
 ): Promise<PublicIssue> {
   const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/triage`, {
     method: 'PATCH',
-    headers: buildHeaders(),
+    headers: buildHeaders(true),
     body: JSON.stringify(payload),
   });
   const data = await res.json();

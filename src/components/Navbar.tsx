@@ -1,22 +1,26 @@
 import { Menu, X } from 'lucide-react';
 import { useState } from 'react';
+import type { AuthUser } from '../types';
 
 export type ActiveTab = 'feed' | 'map' | 'track' | 'triage';
 
 interface NavbarProps {
   activeTab: ActiveTab;
+  currentUser: AuthUser | null;
   onSelectTab: (tab: ActiveTab) => void;
   onOpenReport: () => void;
+  onOpenAuth: () => void;
+  onSignOut: () => void;
 }
 
-const NAV_ITEMS: { id: ActiveTab; label: string }[] = [
-  { id: 'feed', label: 'Public Feed' },
-  { id: 'map', label: 'District Map' },
-  { id: 'track', label: 'Track Report' },
-  { id: 'triage', label: 'Triage Desk' },
-];
-
-export function Navbar({ activeTab, onSelectTab, onOpenReport }: NavbarProps) {
+export function Navbar({
+  activeTab,
+  currentUser,
+  onSelectTab,
+  onOpenReport,
+  onOpenAuth,
+  onSignOut,
+}: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleNavClick = (tab: ActiveTab) => {
@@ -36,9 +40,16 @@ export function Navbar({ activeTab, onSelectTab, onOpenReport }: NavbarProps) {
           CivicLedger
         </button>
 
-        {/* Zone 2: 4 single-line text nav links */}
-        <nav className="hidden md:flex items-center gap-7" aria-label="Primary navigation">
-          {NAV_ITEMS.map((item) => {
+        {/* Zone 2: 5 concise single-line text nav links */}
+        <nav className="hidden md:flex items-center gap-6" aria-label="Primary navigation">
+          {(
+            [
+              { id: 'feed', label: 'Public Feed' },
+              { id: 'map', label: 'District Map' },
+              { id: 'track', label: 'Track Report' },
+              { id: 'triage', label: 'Triage Desk' },
+            ] as const
+          ).map((item) => {
             const isActive = activeTab === item.id;
             return (
               <button
@@ -55,17 +66,37 @@ export function Navbar({ activeTab, onSelectTab, onOpenReport }: NavbarProps) {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              onOpenReport();
+            }}
+            className="py-1 text-sm font-medium text-slate-600 border-b-2 border-transparent hover:text-slate-900 hover:border-slate-300 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-700"
+          >
+            Report Issue
+          </button>
         </nav>
 
         {/* Zone 3: 1 primary action */}
         <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenReport}
-            className="px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-          >
-            Report a Problem
-          </button>
+          {currentUser ? (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="px-4 py-2 text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+            >
+              Sign Out
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="px-4 py-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+            >
+              Sign In
+            </button>
+          )}
 
           <button
             type="button"
@@ -81,7 +112,14 @@ export function Navbar({ activeTab, onSelectTab, onOpenReport }: NavbarProps) {
 
       {mobileOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 flex flex-col gap-1">
-          {NAV_ITEMS.map((item) => {
+          {(
+            [
+              { id: 'feed', label: 'Public Feed' },
+              { id: 'map', label: 'District Map' },
+              { id: 'track', label: 'Track Report' },
+              { id: 'triage', label: 'Triage Desk' },
+            ] as const
+          ).map((item) => {
             const isActive = activeTab === item.id;
             return (
               <button
@@ -96,6 +134,16 @@ export function Navbar({ activeTab, onSelectTab, onOpenReport }: NavbarProps) {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              onOpenReport();
+            }}
+            className="w-full text-left px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Report Issue
+          </button>
         </div>
       )}
     </header>

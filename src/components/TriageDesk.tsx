@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import {
   MUNICIPAL_DEPARTMENTS,
 } from '../types';
 import type {
+  AuthUser,
   IssuePriority,
   IssueStatus,
   MunicipalDepartment,
@@ -11,14 +13,23 @@ import type {
 } from '../types';
 import { PriorityText, StatusLabel } from './StatusLabel';
 import { formatRelativeTime, updateIssueTriage } from '../utils/api';
+import type { AuthMode } from './AuthModal';
 
 interface TriageDeskProps {
   issues: PublicIssue[];
+  currentUser: AuthUser | null;
   onIssueUpdated: (updated: PublicIssue) => void;
   onInspectIssue: (issue: PublicIssue) => void;
+  onOpenEmployeeAuth: (mode: AuthMode) => void;
 }
 
-export function TriageDesk({ issues, onIssueUpdated, onInspectIssue }: TriageDeskProps) {
+export function TriageDesk({
+  issues,
+  currentUser,
+  onIssueUpdated,
+  onInspectIssue,
+  onOpenEmployeeAuth,
+}: TriageDeskProps) {
   const [selectedId, setSelectedId] = useState<string>(issues[0]?.id ?? '');
   const selectedIssue = issues.find((i) => i.id === selectedId) ?? issues[0] ?? null;
 
@@ -43,6 +54,44 @@ export function TriageDesk({ issues, onIssueUpdated, onInspectIssue }: TriageDes
     }
   }, [selectedIssue?.id]);
 
+  if (!currentUser || currentUser.role !== 'employee') {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 max-w-2xl">
+        <div className="flex items-start gap-4">
+          <div className="p-2.5 rounded-lg bg-blue-50 text-blue-700 shrink-0">
+            <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="font-display text-lg font-semibold text-slate-900">
+              Municipal Employee Sign-In Required
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {currentUser
+                ? `You are currently signed in as ${currentUser.name} (Citizen). Dispatching crews, assigning departments, and closing issues require a verified Municipal Employee account.`
+                : 'Sign in with a Municipal Employee account or create an Employee account to access the dispatch queue and update report statuses.'}
+            </p>
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onOpenEmployeeAuth('login')}
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Employee Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenEmployeeAuth('signup')}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Employee Sign Up
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const handleSaveTriage = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedIssue) return;
@@ -55,7 +104,6 @@ export function TriageDesk({ issues, onIssueUpdated, onInspectIssue }: TriageDes
         priority,
         assignedDepartment: department,
         officialNote: officialNote.trim() || undefined,
-        actorName: `${department} Dispatch`,
       });
       onIssueUpdated(updated);
       setOfficialNote('');
@@ -77,7 +125,7 @@ export function TriageDesk({ issues, onIssueUpdated, onInspectIssue }: TriageDes
               Municipal Dispatch Queue
             </h2>
             <p className="text-xs text-slate-500">
-              Select any record to assign crews, escalate hazards, or mark resolved
+              Signed in as {currentUser.name} · {currentUser.department}
             </p>
           </div>
           <span className="font-mono text-xs text-slate-500 tabular-nums">

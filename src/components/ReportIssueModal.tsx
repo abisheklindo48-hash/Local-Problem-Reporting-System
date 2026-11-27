@@ -6,6 +6,7 @@ import {
   ISSUE_CATEGORIES,
 } from '../types';
 import type {
+  AuthUser,
   CityWard,
   IssueCategory,
   IssuePriority,
@@ -15,6 +16,7 @@ import { DistrictMap } from './DistrictMap';
 import { createIssue } from '../utils/api';
 
 interface ReportIssueModalProps {
+  currentUser: AuthUser;
   onClose: () => void;
   onCreated: (issue: PublicIssue) => void;
 }
@@ -55,16 +57,14 @@ async function compressImageFile(file: File): Promise<string> {
   });
 }
 
-export function ReportIssueModal({ onClose, onCreated }: ReportIssueModalProps) {
+export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssueModalProps) {
   const [category, setCategory] = useState<IssueCategory>('Roads & Potholes');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [ward, setWard] = useState<CityWard>('Maple Ward');
+  const [ward, setWard] = useState<CityWard>(currentUser.ward || 'Maple Ward');
   const [address, setAddress] = useState('');
   const [coords, setCoords] = useState<{ x: number; y: number }>({ x: 32, y: 36 });
   const [priority, setPriority] = useState<IssuePriority>('Routine');
-  const [reporterName, setReporterName] = useState('');
-  const [reporterEmail, setReporterEmail] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,8 +113,6 @@ export function ReportIssueModal({ onClose, onCreated }: ReportIssueModalProps) 
         coordinates: coords,
         priority,
         photoUrl: photoDataUrl,
-        reporterName: reporterName.trim() || 'Neighborhood Resident',
-        reporterEmail: reporterEmail.trim() || undefined,
       });
       setSubmittedIssue(created);
       onCreated(created);
@@ -144,7 +142,7 @@ export function ReportIssueModal({ onClose, onCreated }: ReportIssueModalProps) 
             <p className="text-xs text-slate-500 mt-0.5">
               {submittedIssue
                 ? 'Save your tracking ID below to monitor crew dispatch and resolution.'
-                : 'Submissions are routed directly to the responsible municipal department.'}
+                : `Submitting as ${currentUser.name} (${currentUser.role === 'employee' ? 'Municipal Crew' : 'Citizen'})`}
             </p>
           </div>
           <button
@@ -365,38 +363,6 @@ export function ReportIssueModal({ onClose, onCreated }: ReportIssueModalProps) 
                   />
                 </label>
               )}
-            </div>
-
-            {/* Reporter identity (email kept private on server) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-slate-100">
-              <div>
-                <label htmlFor="report-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Your Name or Initials
-                </label>
-                <input
-                  id="report-name"
-                  type="text"
-                  maxLength={60}
-                  value={reporterName}
-                  onChange={(e) => setReporterName(e.target.value)}
-                  placeholder="e.g., J. Rivera (shown publicly)"
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
-                />
-              </div>
-              <div>
-                <label htmlFor="report-email" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Status Email (Private, never published)
-                </label>
-                <input
-                  id="report-email"
-                  type="email"
-                  maxLength={120}
-                  value={reporterEmail}
-                  onChange={(e) => setReporterEmail(e.target.value)}
-                  placeholder="resident@example.com"
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
-                />
-              </div>
             </div>
 
             {error && (

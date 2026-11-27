@@ -1,10 +1,12 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
 import type {
+  AuthUser,
   CityWard,
   IssueCategory,
   IssueComment,
@@ -13,17 +15,46 @@ import type {
   MunicipalDepartment,
   PublicIssue,
   TimelineEntry,
+  UserRole,
 } from './src/types.ts';
 
 interface StoredIssue extends PublicIssue {
-  reporterEmail?: string;
+  reporterUserId?: string;
   upvotedBy: string[];
+}
+
+interface StoredUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  ward?: CityWard;
+  department?: MunicipalDepartment;
+  passwordHash: string;
+  createdAt: string;
+}
+
+interface AuthConfigFile {
+  employeeCodeHash?: string;
+}
+
+interface AuthenticatedRequest extends Request {
+  authUser?: AuthUser;
 }
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'reports.json');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const AUTH_CONFIG_FILE = path.join(DATA_DIR, 'auth-config.json');
+
+const SESSION_SECRET =
+  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
+    ? process.env.SESSION_SECRET
+    : crypto.randomBytes(32).toString('hex');
+
+const TOKEN_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 
 const VALID_CATEGORIES = new Set<string>([
   'Roads & Potholes',
@@ -62,6 +93,78 @@ const DEFAULT_DEPT_BY_CATEGORY: Record<IssueCategory, MunicipalDepartment> = {
   Sanitation: 'Sanitation Dept',
   'Sidewalks & Signage': 'Traffic & Signage',
 };
+
+function hashSecret(secret: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(secret, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifySecret(secret: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, keyHex] = parts;
+  if (!salt || !keyHex) return false;
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  const derivedBuf = crypto.scryptSync(secret, salt, 64);
+  if (keyBuf.length !== derivedBuf.length) return false;
+  return crypto.timingSafeEqual(keyBuf, derivedBuf);
+}
+
+function timingSafeCompareStrings(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function signToken(user: AuthUser): string {
+  const payload = {
+    sub: user.id,
+    role: user.role,
+    exp: Date.now() + TOKEN_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyTokenSignature(token: string): { sub: string; role: UserRole; exp: number } | null {
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const encoded = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (!encoded || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+
+  if (!timingSafeCompareStrings(sig, expectedSig)) return null;
+
+  try {
+    const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (
+      typeof decoded?.sub !== 'string' ||
+      (decoded?.role !== 'citizen' && decoded?.role !== 'employee') ||
+      typeof decoded?.exp !== 'number'
+    ) {
+      return null;
+    }
+    if (Date.now() > decoded.exp) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function toAuthUser(user: StoredUser): AuthUser {
+  const { passwordHash: _ph, ...rest } = user;
+  return rest;
+}
 
 function createSeedIssues(): StoredIssue[] {
   const now = Date.now();
@@ -357,10 +460,14 @@ function createSeedIssues(): StoredIssue[] {
 
 let writeQueue = Promise.resolve();
 
-async function ensureStore(): Promise<StoredIssue[]> {
+async function ensureDir(): Promise<void> {
   if (!existsSync(DATA_DIR)) {
     await fs.mkdir(DATA_DIR, { recursive: true });
   }
+}
+
+async function ensureStore(): Promise<StoredIssue[]> {
+  await ensureDir();
   if (!existsSync(DATA_FILE)) {
     const seed = createSeedIssues();
     await fs.writeFile(DATA_FILE, JSON.stringify(seed, null, 2), 'utf8');
@@ -380,9 +487,43 @@ async function ensureStore(): Promise<StoredIssue[]> {
   return seed;
 }
 
+async function ensureUsers(): Promise<StoredUser[]> {
+  await ensureDir();
+  if (!existsSync(USERS_FILE)) {
+    await fs.writeFile(USERS_FILE, '[]', 'utf8');
+    return [];
+  }
+  const raw = await fs.readFile(USERS_FILE, 'utf8');
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StoredUser[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function ensureAuthConfig(): Promise<AuthConfigFile> {
+  await ensureDir();
+  if (!existsSync(AUTH_CONFIG_FILE)) {
+    return {};
+  }
+  try {
+    const raw = await fs.readFile(AUTH_CONFIG_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return typeof parsed === 'object' && parsed !== null ? (parsed as AuthConfigFile) : {};
+  } catch {
+    return {};
+  }
+}
+
 async function readIssues(): Promise<StoredIssue[]> {
   await writeQueue;
   return ensureStore();
+}
+
+async function readUsers(): Promise<StoredUser[]> {
+  await writeQueue;
+  return ensureUsers();
 }
 
 async function mutateIssues<T>(mutator: (issues: StoredIssue[]) => T): Promise<T> {
@@ -401,17 +542,46 @@ async function mutateIssues<T>(mutator: (issues: StoredIssue[]) => T): Promise<T
   return run;
 }
 
-function toPublicIssue(issue: StoredIssue, voterId?: string): PublicIssue {
-  const { reporterEmail: _email, upvotedBy, ...rest } = issue;
+async function mutateUsersAndConfig<T>(
+  mutator: (ctx: { users: StoredUser[]; config: AuthConfigFile }) => T
+): Promise<T> {
+  const run = writeQueue.then(async () => {
+    const users = await ensureUsers();
+    const config = await ensureAuthConfig();
+    const result = mutator({ users, config });
+
+    const tmpUsers = `${USERS_FILE}.tmp`;
+    await fs.writeFile(tmpUsers, JSON.stringify(users, null, 2), 'utf8');
+    await fs.rename(tmpUsers, USERS_FILE);
+
+    const tmpCfg = `${AUTH_CONFIG_FILE}.tmp`;
+    await fs.writeFile(tmpCfg, JSON.stringify(config, null, 2), 'utf8');
+    await fs.rename(tmpCfg, AUTH_CONFIG_FILE);
+
+    return result;
+  });
+  writeQueue = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+function toPublicIssue(issue: StoredIssue, userId?: string): PublicIssue {
+  const { reporterUserId: _uid, upvotedBy, ...rest } = issue;
   return {
     ...rest,
-    hasUpvoted: voterId ? upvotedBy.includes(voterId) : false,
+    hasUpvoted: userId ? upvotedBy.includes(userId) : false,
   };
 }
 
 function sanitizeText(value: unknown, maxLen: number): string {
   if (typeof value !== 'string') return '';
   return value.trim().slice(0, maxLen);
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 120;
 }
 
 function generateTrackingNumber(existing: StoredIssue[]): string {
@@ -426,15 +596,254 @@ function generateTrackingNumber(existing: StoredIssue[]): string {
   return `CL-${maxNum}`;
 }
 
+async function resolveBearerUser(req: Request): Promise<AuthUser | null> {
+  const authHeader = req.header('authorization') ?? '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  const payload = verifyTokenSignature(token);
+  if (!payload) return null;
+
+  const users = await readUsers();
+  const found = users.find((u) => u.id === payload.sub);
+  if (!found || found.role !== payload.role) return null;
+  return toAuthUser(found);
+}
+
+async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const user = await resolveBearerUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Please sign in to perform this action.' });
+      return;
+    }
+    req.authUser = user;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Authentication verification failed.' });
+  }
+}
+
+async function requireEmployee(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const user = await resolveBearerUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Municipal employee sign-in required.' });
+      return;
+    }
+    if (user.role !== 'employee') {
+      res.status(403).json({
+        error: 'Access restricted to municipal employees. Sign in with an employee account.',
+      });
+      return;
+    }
+    req.authUser = user;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Authentication verification failed.' });
+  }
+}
+
 async function startServer() {
   await ensureStore();
+  await ensureUsers();
 
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
+  // Auth Configuration Status (never exposes secrets)
+  app.get('/api/auth/config', async (_req: Request, res: Response) => {
+    try {
+      const envCode = (process.env.EMPLOYEE_ACCESS_CODE ?? '').trim();
+      const users = await readUsers();
+      const cfg = await ensureAuthConfig();
+      const hasAnyEmployee = users.some((u) => u.role === 'employee');
+      const employeeBootstrapRequired =
+        envCode.length === 0 && !cfg.employeeCodeHash && !hasAnyEmployee;
+
+      res.json({
+        employeeBootstrapRequired,
+        envCodeConfigured: envCode.length > 0,
+      });
+    } catch (err) {
+      console.error('GET /api/auth/config failed:', err);
+      res.status(500).json({ error: 'Unable to check authentication configuration.' });
+    }
+  });
+
+  app.get('/api/auth/me', async (req: Request, res: Response) => {
+    const user = await resolveBearerUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Not authenticated.' });
+      return;
+    }
+    res.json({ user });
+  });
+
+  app.post('/api/auth/signup', async (req: Request, res: Response) => {
+    try {
+      const body = req.body ?? {};
+      const role = body.role === 'employee' ? 'employee' : body.role === 'citizen' ? 'citizen' : null;
+      const name = sanitizeText(body.name, 60);
+      const email = sanitizeText(body.email, 120).toLowerCase();
+      const password = typeof body.password === 'string' ? body.password : '';
+      const ward = sanitizeText(body.ward, 64) as CityWard;
+      const department = sanitizeText(body.department, 64) as MunicipalDepartment;
+      const accessCode = typeof body.accessCode === 'string' ? body.accessCode.trim() : '';
+
+      if (!role) {
+        res.status(400).json({ error: 'Select either Citizen or Municipal Employee.' });
+        return;
+      }
+      if (name.length < 2) {
+        res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
+        return;
+      }
+      if (!isValidEmail(email)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+      if (password.length < 8 || password.length > 128) {
+        res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
+        return;
+      }
+
+      if (role === 'citizen' && ward && !VALID_WARDS.has(ward)) {
+        res.status(400).json({ error: 'Please select a valid neighborhood ward.' });
+        return;
+      }
+
+      if (role === 'employee') {
+        if (!department || department === 'Unassigned' || !VALID_DEPARTMENTS.has(department)) {
+          res.status(400).json({ error: 'Please select your municipal department.' });
+          return;
+        }
+      }
+
+      const envCode = (process.env.EMPLOYEE_ACCESS_CODE ?? '').trim();
+
+      const outcome = await mutateUsersAndConfig<{
+        error?: { status: number; message: string };
+        user?: StoredUser;
+      }>(({ users, config }) => {
+        if (users.some((u) => u.email === email)) {
+          return {
+            error: { status: 409, message: 'An account with that email already exists.' },
+          };
+        }
+
+        if (role === 'employee') {
+          const hasAnyEmployee = users.some((u) => u.role === 'employee');
+
+          if (envCode.length > 0) {
+            // Environment secret takes precedence
+            if (!accessCode || !timingSafeCompareStrings(accessCode, envCode)) {
+              return {
+                error: {
+                  status: 403,
+                  message: 'Invalid Municipal Employee access code.',
+                },
+              };
+            }
+          } else if (config.employeeCodeHash) {
+            if (!accessCode || !verifySecret(accessCode, config.employeeCodeHash)) {
+              return {
+                error: {
+                  status: 403,
+                  message: 'Invalid Municipal Employee access code.',
+                },
+              };
+            }
+          } else if (!hasAnyEmployee) {
+            // First-run atomic bootstrap: first employee sets the shared crew access code
+            if (accessCode.length < 6 || accessCode.length > 64) {
+              return {
+                error: {
+                  status: 400,
+                  message:
+                    'Set a Crew Access Code (6–64 characters) for future municipal employee signups.',
+                },
+              };
+            }
+            config.employeeCodeHash = hashSecret(accessCode);
+          } else {
+            return {
+              error: {
+                status: 403,
+                message: 'Employee registration requires an access code.',
+              },
+            };
+          }
+        }
+
+        const newUser: StoredUser = {
+          id: `usr-${crypto.randomUUID()}`,
+          name,
+          email,
+          role,
+          ward: role === 'citizen' ? (ward || 'Civic Center') : undefined,
+          department: role === 'employee' ? department : undefined,
+          passwordHash: hashSecret(password),
+          createdAt: new Date().toISOString(),
+        };
+        users.push(newUser);
+        return { user: newUser };
+      });
+
+      if (outcome.error || !outcome.user) {
+        res.status(outcome.error?.status ?? 400).json({ error: outcome.error?.message });
+        return;
+      }
+
+      const authUser = toAuthUser(outcome.user);
+      const token = signToken(authUser);
+      res.status(201).json({ token, user: authUser });
+    } catch (err) {
+      console.error('POST /api/auth/signup failed:', err);
+      res.status(500).json({ error: 'Unable to create account.' });
+    }
+  });
+
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    try {
+      const body = req.body ?? {};
+      const email = sanitizeText(body.email, 120).toLowerCase();
+      const password = typeof body.password === 'string' ? body.password : '';
+      const expectedRole =
+        body.role === 'employee' ? 'employee' : body.role === 'citizen' ? 'citizen' : null;
+
+      if (!isValidEmail(email) || password.length === 0) {
+        res.status(400).json({ error: 'Enter your email and password.' });
+        return;
+      }
+
+      const users = await readUsers();
+      const found = users.find((u) => u.email === email);
+      if (!found || !verifySecret(password, found.passwordHash)) {
+        res.status(401).json({ error: 'Invalid email or password.' });
+        return;
+      }
+
+      if (expectedRole && found.role !== expectedRole) {
+        const actualLabel = found.role === 'employee' ? 'Municipal Employee' : 'Citizen';
+        res.status(403).json({
+          error: `This email is registered as a ${actualLabel} account. Switch to ${actualLabel} sign-in.`,
+        });
+        return;
+      }
+
+      const authUser = toAuthUser(found);
+      const token = signToken(authUser);
+      res.json({ token, user: authUser });
+    } catch (err) {
+      console.error('POST /api/auth/login failed:', err);
+      res.status(500).json({ error: 'Unable to sign in.' });
+    }
+  });
+
+  // Public Issue Read Routes (no PII exposed)
   app.get('/api/issues', async (req: Request, res: Response) => {
     try {
-      const voterId = sanitizeText(req.header('x-voter-id'), 64);
+      const user = await resolveBearerUser(req);
       const status = sanitizeText(req.query.status, 32);
       const category = sanitizeText(req.query.category, 64);
       const ward = sanitizeText(req.query.ward, 64);
@@ -453,7 +862,7 @@ async function startServer() {
       });
 
       res.json({
-        issues: filtered.map((item) => toPublicIssue(item, voterId)),
+        issues: filtered.map((item) => toPublicIssue(item, user?.id)),
       });
     } catch (err) {
       console.error('GET /api/issues failed:', err);
@@ -463,7 +872,7 @@ async function startServer() {
 
   app.get('/api/issues/:id', async (req: Request, res: Response) => {
     try {
-      const voterId = sanitizeText(req.header('x-voter-id'), 64);
+      const user = await resolveBearerUser(req);
       const lookup = sanitizeText(req.params.id, 64).toUpperCase();
       const all = await readIssues();
       const found = all.find(
@@ -473,16 +882,17 @@ async function startServer() {
         res.status(404).json({ error: 'Report not found for that tracking ID.' });
         return;
       }
-      res.json({ issue: toPublicIssue(found, voterId) });
+      res.json({ issue: toPublicIssue(found, user?.id) });
     } catch (err) {
       console.error('GET /api/issues/:id failed:', err);
       res.status(500).json({ error: 'Unable to look up report.' });
     }
   });
 
-  app.post('/api/issues', async (req: Request, res: Response) => {
+  // Authenticated Issue Creation (Citizen or Employee)
+  app.post('/api/issues', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const voterId = sanitizeText(req.header('x-voter-id'), 64);
+      const user = req.authUser!;
       const body = req.body ?? {};
       const title = sanitizeText(body.title, 140);
       const description = sanitizeText(body.description, 1500);
@@ -490,8 +900,6 @@ async function startServer() {
       const ward = sanitizeText(body.ward, 64) as CityWard;
       const address = sanitizeText(body.address, 180);
       const priority = (sanitizeText(body.priority, 32) || 'Routine') as IssuePriority;
-      const reporterName = sanitizeText(body.reporterName, 60) || 'Anonymous Resident';
-      const reporterEmail = sanitizeText(body.reporterEmail, 120);
 
       if (title.length < 6) {
         res.status(400).json({ error: 'Please provide a clear title (at least 6 characters).' });
@@ -529,12 +937,16 @@ async function startServer() {
       let photoUrl: string | null = null;
       if (typeof body.photoUrl === 'string' && body.photoUrl.length > 0) {
         if (
-          body.photoUrl.startsWith('data:image/') &&
+          (body.photoUrl.startsWith('data:image/jpeg;base64,') ||
+            body.photoUrl.startsWith('data:image/png;base64,') ||
+            body.photoUrl.startsWith('data:image/webp;base64,')) &&
           body.photoUrl.length <= 650000
         ) {
           photoUrl = body.photoUrl;
         }
       }
+
+      const actorRoleLabel = user.role === 'employee' ? 'Municipal Crew' : 'Resident';
 
       const created = await mutateIssues((issues) => {
         const nowIso = new Date().toISOString();
@@ -555,17 +967,17 @@ async function startServer() {
           priority,
           assignedDepartment: dept,
           photoUrl,
-          reporterName,
-          reporterEmail: reporterEmail || undefined,
+          reporterName: user.name,
+          reporterUserId: user.id,
           upvotes: 1,
-          upvotedBy: voterId ? [voterId] : [],
+          upvotedBy: [user.id],
           comments: [],
           timeline: [
             {
               id: `t-${Date.now()}`,
               timestamp: nowIso,
               label: 'Report Submitted',
-              actor: `${reporterName} (Resident)`,
+              actor: `${user.name} (${actorRoleLabel})`,
               note: `Routed to ${dept}.`,
               statusSnapshot: 'Open',
             },
@@ -579,28 +991,29 @@ async function startServer() {
         return newIssue;
       });
 
-      res.status(201).json({ issue: toPublicIssue(created, voterId) });
+      res.status(201).json({ issue: toPublicIssue(created, user.id) });
     } catch (err) {
       console.error('POST /api/issues failed:', err);
       res.status(500).json({ error: 'Unable to submit report.' });
     }
   });
 
-  app.post('/api/issues/:id/upvote', async (req: Request, res: Response) => {
+  // Authenticated Upvote Toggle
+  app.post('/api/issues/:id/upvote', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const voterId = sanitizeText(req.header('x-voter-id'), 64) || 'guest-browser';
+      const user = req.authUser!;
       const targetId = sanitizeText(req.params.id, 64);
 
       const updated = await mutateIssues((issues) => {
         const found = issues.find((item) => item.id === targetId || item.trackingId === targetId);
         if (!found) return null;
 
-        const idx = found.upvotedBy.indexOf(voterId);
+        const idx = found.upvotedBy.indexOf(user.id);
         if (idx >= 0) {
           found.upvotedBy.splice(idx, 1);
           found.upvotes = Math.max(0, found.upvotes - 1);
         } else {
-          found.upvotedBy.push(voterId);
+          found.upvotedBy.push(user.id);
           found.upvotes += 1;
         }
         return found;
@@ -611,19 +1024,18 @@ async function startServer() {
         return;
       }
 
-      res.json({ issue: toPublicIssue(updated, voterId) });
+      res.json({ issue: toPublicIssue(updated, user.id) });
     } catch (err) {
       console.error('POST /api/issues/:id/upvote failed:', err);
       res.status(500).json({ error: 'Unable to update endorsement.' });
     }
   });
 
-  app.post('/api/issues/:id/comments', async (req: Request, res: Response) => {
+  // Authenticated Field Note Commenting (Role & Name derived strictly on server)
+  app.post('/api/issues/:id/comments', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const voterId = sanitizeText(req.header('x-voter-id'), 64);
+      const user = req.authUser!;
       const targetId = sanitizeText(req.params.id, 64);
-      const authorName = sanitizeText(req.body?.authorName, 60) || 'Neighborhood Resident';
-      const authorRole = req.body?.authorRole === 'Municipal Crew' ? 'Municipal Crew' : 'Resident';
       const bodyText = sanitizeText(req.body?.body, 800);
 
       if (bodyText.length < 3) {
@@ -638,8 +1050,8 @@ async function startServer() {
         const nowIso = new Date().toISOString();
         const comment: IssueComment = {
           id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          authorName,
-          authorRole,
+          authorName: user.name,
+          authorRole: user.role === 'employee' ? 'Municipal Crew' : 'Resident',
           body: bodyText,
           createdAt: nowIso,
         };
@@ -653,22 +1065,22 @@ async function startServer() {
         return;
       }
 
-      res.status(201).json({ issue: toPublicIssue(updated, voterId) });
+      res.status(201).json({ issue: toPublicIssue(updated, user.id) });
     } catch (err) {
       console.error('POST /api/issues/:id/comments failed:', err);
       res.status(500).json({ error: 'Unable to post note.' });
     }
   });
 
-  app.patch('/api/issues/:id/triage', async (req: Request, res: Response) => {
+  // Employee-Only Municipal Triage Route
+  app.patch('/api/issues/:id/triage', requireEmployee, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const voterId = sanitizeText(req.header('x-voter-id'), 64);
+      const user = req.authUser!;
       const targetId = sanitizeText(req.params.id, 64);
       const status = sanitizeText(req.body?.status, 32) as IssueStatus;
       const priority = sanitizeText(req.body?.priority, 32) as IssuePriority;
       const assignedDepartment = sanitizeText(req.body?.assignedDepartment, 64) as MunicipalDepartment;
       const officialNote = sanitizeText(req.body?.officialNote, 600);
-      const actorName = sanitizeText(req.body?.actorName, 60) || 'Municipal Triage Desk';
 
       if (status && !VALID_STATUSES.has(status)) {
         res.status(400).json({ error: 'Invalid status value.' });
@@ -682,6 +1094,8 @@ async function startServer() {
         res.status(400).json({ error: 'Invalid department value.' });
         return;
       }
+
+      const actorLabel = `${user.name} (${user.department || 'Municipal Crew'})`;
 
       const updated = await mutateIssues((issues) => {
         const found = issues.find((item) => item.id === targetId || item.trackingId === targetId);
@@ -710,7 +1124,7 @@ async function startServer() {
           id: `t-${Date.now()}`,
           timestamp: nowIso,
           label,
-          actor: actorName,
+          actor: actorLabel,
           note: officialNote || `Assigned to ${found.assignedDepartment} (${found.priority}).`,
           statusSnapshot: found.status,
         };
@@ -719,7 +1133,7 @@ async function startServer() {
         if (officialNote) {
           found.comments.push({
             id: `c-${Date.now()}`,
-            authorName: actorName,
+            authorName: actorLabel,
             authorRole: 'Municipal Crew',
             body: officialNote,
             createdAt: nowIso,
@@ -735,7 +1149,7 @@ async function startServer() {
         return;
       }
 
-      res.json({ issue: toPublicIssue(updated, voterId) });
+      res.json({ issue: toPublicIssue(updated, user.id) });
     } catch (err) {
       console.error('PATCH /api/issues/:id/triage failed:', err);
       res.status(500).json({ error: 'Unable to update triage record.' });

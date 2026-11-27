@@ -4,7 +4,7 @@ import {
   CITY_WARDS,
   ISSUE_CATEGORIES,
 } from './types';
-import type { IssueStatus, PublicIssue } from './types';
+import type { AuthUser, IssueStatus, PublicIssue, UserRole } from './types';
 import { Navbar } from './components/Navbar';
 import type { ActiveTab } from './components/Navbar';
 import { IssueCard } from './components/IssueCard';
@@ -13,7 +13,9 @@ import { IssueDetailModal } from './components/IssueDetailModal';
 import { ReportIssueModal } from './components/ReportIssueModal';
 import { TriageDesk } from './components/TriageDesk';
 import { TrackReportView } from './components/TrackReportView';
-import { fetchIssues, toggleUpvote } from './utils/api';
+import { AuthModal } from './components/AuthModal';
+import type { AuthMode } from './components/AuthModal';
+import { fetchIssues, setAuthToken, toggleUpvote } from './utils/api';
 
 type SortMode = 'upvotes' | 'newest' | 'priority';
 
@@ -23,11 +25,28 @@ const PRIORITY_RANK: Record<string, number> = {
   Routine: 1,
 };
 
+interface AuthModalState {
+  open: boolean;
+  mode: AuthMode;
+  role: UserRole;
+  notice?: string | null;
+  pendingAction?: 'report' | null;
+}
+
 export default function App() {
   const [issues, setIssues] = useState<PublicIssue[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [heroImgError, setHeroImgError] = useState(false);
+
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authModal, setAuthModal] = useState<AuthModalState>({
+    open: false,
+    mode: 'login',
+    role: 'citizen',
+    notice: null,
+    pendingAction: null,
+  });
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('feed');
   const [statusFilter, setStatusFilter] = useState<'All' | IssueStatus>('All');
@@ -61,6 +80,51 @@ export default function App() {
     [issues, selectedIssueId]
   );
 
+  const openAuthModal = (opts?: {
+    mode?: AuthMode;
+    role?: UserRole;
+    notice?: string | null;
+    pendingAction?: 'report' | null;
+  }) => {
+    setAuthModal({
+      open: true,
+      mode: opts?.mode ?? 'login',
+      role: opts?.role ?? 'citizen',
+      notice: opts?.notice ?? null,
+      pendingAction: opts?.pendingAction ?? null,
+    });
+  };
+
+  const handleOpenReport = () => {
+    if (!currentUser) {
+      openAuthModal({
+        mode: 'login',
+        role: 'citizen',
+        notice: 'Sign in or create a Citizen or Employee account to submit a problem report.',
+        pendingAction: 'report',
+      });
+      return;
+    }
+    setShowReportModal(true);
+  };
+
+  const handleAuthenticated = (user: AuthUser) => {
+    const shouldOpenReport = authModal.pendingAction === 'report';
+    setCurrentUser(user);
+    setAuthModal((prev) => ({ ...prev, open: false, notice: null, pendingAction: null }));
+    void loadIssues();
+    if (shouldOpenReport) {
+      setShowReportModal(true);
+    }
+  };
+
+  const handleSignOut = () => {
+    setAuthToken(null);
+    setCurrentUser(null);
+    setShowReportModal(false);
+    void loadIssues();
+  };
+
   const handleIssueUpdated = (updated: PublicIssue) => {
     setIssues((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
   };
@@ -70,7 +134,15 @@ export default function App() {
   };
 
   const handleToggleUpvote = async (issueId: string) => {
-    // Optimistic update
+    if (!currentUser) {
+      openAuthModal({
+        mode: 'login',
+        role: 'citizen',
+        notice: 'Sign in as a Citizen or Municipal Employee to verify reported problems.',
+      });
+      return;
+    }
+
     setIssues((prev) =>
       prev.map((item) => {
         if (item.id !== issueId) return item;
@@ -86,7 +158,6 @@ export default function App() {
       const updated = await toggleUpvote(issueId);
       handleIssueUpdated(updated);
     } catch {
-      // Revert by reloading if server call fails
       void loadIssues();
     }
   };
@@ -151,12 +222,62 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Navbar
         activeTab={activeTab}
+        currentUser={currentUser}
         onSelectTab={setActiveTab}
-        onOpenReport={() => setShowReportModal(true)}
+        onOpenReport={handleOpenReport}
+        onOpenAuth={() => openAuthModal({ mode: 'login', role: 'citizen' })}
+        onSignOut={handleSignOut}
       />
 
+      {/* Account Identity Strip (placed below header per Top Bar Contract) */}
+      <div className="bg-slate-100 border-b border-slate-200">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+          {currentUser ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>
+                Signed in as <strong className="text-slate-900">{currentUser.name}</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-medium text-slate-700">
+                {currentUser.role === 'employee'
+                  ? `Municipal Employee (${currentUser.department})`
+                  : `Citizen (${currentUser.ward || 'All Wards'})`}
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>Browsing public neighborhood ledger</span>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => openAuthModal({ mode: 'login', role: 'citizen' })}
+                className="font-semibold text-blue-700 hover:underline cursor-pointer"
+              >
+                Citizen Sign In / Sign Up
+              </button>
+              <span aria-hidden="true">/</span>
+              <button
+                type="button"
+                onClick={() => openAuthModal({ mode: 'login', role: 'employee' })}
+                className="font-semibold text-blue-700 hover:underline cursor-pointer"
+              >
+                Employee Sign In / Sign Up
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleOpenReport}
+            className="font-semibold text-blue-700 hover:text-blue-800 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            + Report a Problem
+          </button>
+        </div>
+      </div>
+
       <main className="flex-1">
-        {/* Hero Split + 4-Column Summary Strip (shown on Public Feed for clear focal anchor) */}
+        {/* Hero Split + 4-Column Summary Strip */}
         {activeTab === 'feed' && (
           <section className="bg-white border-b border-slate-200">
             <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 lg:py-10 space-y-6">
@@ -170,13 +291,13 @@ export default function App() {
                     Report local street, lighting, and drainage problems directly to city crews.
                   </h1>
                   <p className="mt-4 text-base text-slate-600 leading-relaxed max-w-xl">
-                    Pin the exact intersection, attach a field photo, and follow every dispatch update from submission through repair. Neighbors can verify active hazards to help crews prioritize urgent work.
+                    Pin the exact intersection, attach a field photo, and follow every dispatch update from submission through repair. Citizens verify active hazards while municipal employees manage crew dispatch.
                   </p>
 
                   <div className="mt-6 flex flex-wrap items-center gap-4">
                     <button
                       type="button"
-                      onClick={() => setShowReportModal(true)}
+                      onClick={handleOpenReport}
                       className="px-5 py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
                     >
                       Report a Problem
@@ -408,7 +529,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowReportModal(true)}
+                      onClick={handleOpenReport}
                       className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
                     >
                       Report a Problem
@@ -469,8 +590,16 @@ export default function App() {
               </div>
               <TriageDesk
                 issues={issues}
+                currentUser={currentUser}
                 onIssueUpdated={handleIssueUpdated}
                 onInspectIssue={(item) => setSelectedIssueId(item.id)}
+                onOpenEmployeeAuth={(mode) =>
+                  openAuthModal({
+                    mode,
+                    role: 'employee',
+                    notice: 'Sign in or register as a Municipal Employee to manage crew dispatch.',
+                  })
+                }
               />
             </div>
           )}
@@ -494,16 +623,37 @@ export default function App() {
       {selectedIssue && (
         <IssueDetailModal
           issue={selectedIssue}
+          currentUser={currentUser}
           onClose={() => setSelectedIssueId(null)}
           onToggleUpvote={handleToggleUpvote}
           onIssueUpdated={handleIssueUpdated}
+          onRequestAuth={(notice) =>
+            openAuthModal({
+              mode: 'login',
+              role: 'citizen',
+              notice,
+            })
+          }
         />
       )}
 
-      {showReportModal && (
+      {showReportModal && currentUser && (
         <ReportIssueModal
+          currentUser={currentUser}
           onClose={() => setShowReportModal(false)}
           onCreated={handleIssueCreated}
+        />
+      )}
+
+      {authModal.open && (
+        <AuthModal
+          initialMode={authModal.mode}
+          initialRole={authModal.role}
+          contextNotice={authModal.notice}
+          onClose={() =>
+            setAuthModal((prev) => ({ ...prev, open: false, notice: null, pendingAction: null }))
+          }
+          onAuthenticated={handleAuthenticated}
         />
       )}
     </div>

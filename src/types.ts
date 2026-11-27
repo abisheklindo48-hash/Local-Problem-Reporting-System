@@ -1,3 +1,20 @@
+export type UserRole = 'citizen' | 'employee';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  ward?: CityWard;
+  department?: MunicipalDepartment;
+  createdAt: string;
+}
+
+export interface AuthConfigStatus {
+  employeeBootstrapRequired: boolean;
+  envCodeConfigured: boolean;
+}
+
 export type IssueStatus = 'Open' | 'In Progress' | 'Resolved';
 
 export type IssuePriority = 'Routine' | 'Elevated' | 'Safety Hazard';
@@ -78,8 +95,6 @@ export interface CreateIssuePayload {
   coordinates: { x: number; y: number };
   priority: IssuePriority;
   photoUrl: string | null;
-  reporterName: string;
-  reporterEmail?: string;
 }
 
 export const ISSUE_CATEGORIES: IssueCategory[] = [
@@ -101,6 +116,15 @@ export const CITY_WARDS: CityWard[] = [
 
 export const MUNICIPAL_DEPARTMENTS: MunicipalDepartment[] = [
   'Unassigned',
+  'Public Works - Paving',
+  'Electrical Grid',
+  'Stormwater & Sewers',
+  'Parks & Forestry',
+  'Sanitation Dept',
+  'Traffic & Signage',
+];
+
+export const ASSIGNABLE_DEPARTMENTS: MunicipalDepartment[] = [
   'Public Works - Paving',
   'Electrical Grid',
   'Stormwater & Sewers',
