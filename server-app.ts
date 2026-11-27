@@ -34,10 +34,6 @@ interface StoredUser {
   createdAt: string;
 }
 
-interface AuthConfigFile {
-  employeeCodeHash?: string;
-}
-
 interface AuthenticatedRequest extends Request {
   authUser?: AuthUser;
 }
@@ -50,7 +46,6 @@ const DATA_DIR = IS_VERCEL
   : path.resolve(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'reports.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
-const AUTH_CONFIG_FILE = path.join(DATA_DIR, 'auth-config.json');
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
@@ -505,20 +500,6 @@ async function ensureUsers(): Promise<StoredUser[]> {
   }
 }
 
-async function ensureAuthConfig(): Promise<AuthConfigFile> {
-  await ensureDir();
-  if (!existsSync(AUTH_CONFIG_FILE)) {
-    return {};
-  }
-  try {
-    const raw = await fs.readFile(AUTH_CONFIG_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    return typeof parsed === 'object' && parsed !== null ? (parsed as AuthConfigFile) : {};
-  } catch {
-    return {};
-  }
-}
-
 async function readIssues(): Promise<StoredIssue[]> {
   await writeQueue;
   return ensureStore();
@@ -545,21 +526,14 @@ async function mutateIssues<T>(mutator: (issues: StoredIssue[]) => T): Promise<T
   return run;
 }
 
-async function mutateUsersAndConfig<T>(
-  mutator: (ctx: { users: StoredUser[]; config: AuthConfigFile }) => T
-): Promise<T> {
+async function mutateUsers<T>(mutator: (users: StoredUser[]) => T): Promise<T> {
   const run = writeQueue.then(async () => {
     const users = await ensureUsers();
-    const config = await ensureAuthConfig();
-    const result = mutator({ users, config });
+    const result = mutator(users);
 
     const tmpUsers = `${USERS_FILE}.tmp`;
     await fs.writeFile(tmpUsers, JSON.stringify(users, null, 2), 'utf8');
     await fs.rename(tmpUsers, USERS_FILE);
-
-    const tmpCfg = `${AUTH_CONFIG_FILE}.tmp`;
-    await fs.writeFile(tmpCfg, JSON.stringify(config, null, 2), 'utf8');
-    await fs.rename(tmpCfg, AUTH_CONFIG_FILE);
 
     return result;
   });
@@ -650,25 +624,6 @@ export function createApiApp(): Express {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
-  app.get('/api/auth/config', async (_req: Request, res: Response) => {
-    try {
-      const envCode = (process.env.EMPLOYEE_ACCESS_CODE ?? '').trim();
-      const users = await readUsers();
-      const cfg = await ensureAuthConfig();
-      const hasAnyEmployee = users.some((u) => u.role === 'employee');
-      const employeeBootstrapRequired =
-        envCode.length === 0 && !cfg.employeeCodeHash && !hasAnyEmployee;
-
-      res.json({
-        employeeBootstrapRequired,
-        envCodeConfigured: envCode.length > 0,
-      });
-    } catch (err) {
-      console.error('GET /api/auth/config failed:', err);
-      res.status(500).json({ error: 'Unable to check authentication configuration.' });
-    }
-  });
-
   app.get('/api/auth/me', async (req: Request, res: Response) => {
     const user = await resolveBearerUser(req);
     if (!user) {
@@ -687,7 +642,6 @@ export function createApiApp(): Express {
       const password = typeof body.password === 'string' ? body.password : '';
       const ward = sanitizeText(body.ward, 64) as CityWard;
       const department = sanitizeText(body.department, 64) as MunicipalDepartment;
-      const accessCode = typeof body.accessCode === 'string' ? body.accessCode.trim() : '';
 
       if (!role) {
         res.status(400).json({ error: 'Select either Citizen or Municipal Employee.' });
@@ -718,58 +672,14 @@ export function createApiApp(): Express {
         }
       }
 
-      const envCode = (process.env.EMPLOYEE_ACCESS_CODE ?? '').trim();
-
-      const outcome = await mutateUsersAndConfig<{
+      const outcome = await mutateUsers<{
         error?: { status: number; message: string };
         user?: StoredUser;
-      }>(({ users, config }) => {
+      }>((users) => {
         if (users.some((u) => u.email === email)) {
           return {
             error: { status: 409, message: 'An account with that email already exists.' },
           };
-        }
-
-        if (role === 'employee') {
-          const hasAnyEmployee = users.some((u) => u.role === 'employee');
-
-          if (envCode.length > 0) {
-            if (!accessCode || !timingSafeCompareStrings(accessCode, envCode)) {
-              return {
-                error: {
-                  status: 403,
-                  message: 'Invalid Municipal Employee access code.',
-                },
-              };
-            }
-          } else if (config.employeeCodeHash) {
-            if (!accessCode || !verifySecret(accessCode, config.employeeCodeHash)) {
-              return {
-                error: {
-                  status: 403,
-                  message: 'Invalid Municipal Employee access code.',
-                },
-              };
-            }
-          } else if (!hasAnyEmployee) {
-            if (accessCode.length < 6 || accessCode.length > 64) {
-              return {
-                error: {
-                  status: 400,
-                  message:
-                    'Set a Crew Access Code (6–64 characters) for future municipal employee signups.',
-                },
-              };
-            }
-            config.employeeCodeHash = hashSecret(accessCode);
-          } else {
-            return {
-              error: {
-                status: 403,
-                message: 'Employee registration requires an access code.',
-              },
-            };
-          }
         }
 
         const newUser: StoredUser = {

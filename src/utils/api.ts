@@ -1,5 +1,4 @@
 import type {
-  AuthConfigStatus,
   AuthUser,
   CityWard,
   CreateIssuePayload,
@@ -78,11 +77,6 @@ async function parseJsonResponse<T>(res: Response, fallbackError: string): Promi
   return data as T;
 }
 
-export async function fetchAuthConfig(): Promise<AuthConfigStatus> {
-  const res = await fetch('/api/auth/config');
-  return parseJsonResponse<AuthConfigStatus>(res, 'Unable to load sign-in options.');
-}
-
 export async function signupAccount(payload: {
   role: UserRole;
   name: string;
@@ -90,7 +84,6 @@ export async function signupAccount(payload: {
   password: string;
   ward?: CityWard;
   department?: MunicipalDepartment;
-  accessCode?: string;
 }): Promise<{ token: string; user: AuthUser }> {
   const res = await fetch('/api/auth/signup', {
     method: 'POST',

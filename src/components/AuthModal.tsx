@@ -1,18 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { X, User, ShieldCheck, KeyRound } from 'lucide-react';
+import { X, User, ShieldCheck } from 'lucide-react';
 import {
   ASSIGNABLE_DEPARTMENTS,
   CITY_WARDS,
 } from '../types';
 import type {
-  AuthConfigStatus,
   AuthUser,
   CityWard,
   MunicipalDepartment,
   UserRole,
 } from '../types';
-import { fetchAuthConfig, loginAccount, signupAccount } from '../utils/api';
+import { loginAccount, signupAccount } from '../utils/api';
 
 export type AuthMode = 'login' | 'signup';
 
@@ -39,25 +38,9 @@ export function AuthModal({
   const [password, setPassword] = useState('');
   const [ward, setWard] = useState<CityWard>('Maple Ward');
   const [department, setDepartment] = useState<MunicipalDepartment>('Public Works - Paving');
-  const [accessCode, setAccessCode] = useState('');
 
-  const [authConfig, setAuthConfig] = useState<AuthConfigStatus | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetchAuthConfig()
-      .then((cfg) => {
-        if (active) setAuthConfig(cfg);
-      })
-      .catch(() => {
-        // Non-fatal; server still enforces on submit
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -70,14 +53,6 @@ export function AuthModal({
       }
       if (password.length < 8) {
         setError('Password must be at least 8 characters.');
-        return;
-      }
-      if (role === 'employee' && accessCode.trim().length < 4) {
-        setError(
-          authConfig?.employeeBootstrapRequired
-            ? 'Set a Crew Access Code of at least 6 characters.'
-            : 'Enter your municipal employee access code.'
-        );
         return;
       }
     }
@@ -98,7 +73,6 @@ export function AuthModal({
               password,
               ward: role === 'citizen' ? ward : undefined,
               department: role === 'employee' ? department : undefined,
-              accessCode: role === 'employee' ? accessCode.trim() : undefined,
             });
       onAuthenticated(result.user);
     } catch (err) {
@@ -326,42 +300,6 @@ export function AuthModal({
                 className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
-
-            {mode === 'signup' && role === 'employee' && (
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <label
-                  htmlFor="auth-access-code"
-                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-800"
-                >
-                  <KeyRound className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-                  <span>
-                    {authConfig?.employeeBootstrapRequired
-                      ? 'First-Run Setup: Create Team Crew Access Code'
-                      : 'Municipal Crew Access Code'}
-                  </span>
-                </label>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {authConfig?.employeeBootstrapRequired
-                    ? 'No employee account exists yet. Choose a team access code (6+ characters) to claim the first employee account and protect future staff signups.'
-                    : 'Enter the municipal staff verification code issued by your department supervisor.'}
-                </p>
-                <input
-                  id="auth-access-code"
-                  type="password"
-                  required
-                  minLength={authConfig?.employeeBootstrapRequired ? 6 : 1}
-                  maxLength={64}
-                  value={accessCode}
-                  onChange={(e) => setAccessCode(e.target.value)}
-                  placeholder={
-                    authConfig?.employeeBootstrapRequired
-                      ? 'Choose crew access code (6+ characters)'
-                      : 'Enter crew access code'
-                  }
-                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
-                />
-              </div>
-            )}
 
             {error && (
               <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-800">

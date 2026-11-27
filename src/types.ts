@@ -10,11 +10,6 @@ export interface AuthUser {
   createdAt: string;
 }
 
-export interface AuthConfigStatus {
-  employeeBootstrapRequired: boolean;
-  envCodeConfigured: boolean;
-}
-
 export type IssueStatus = 'Open' | 'In Progress' | 'Resolved';
 
 export type IssuePriority = 'Routine' | 'Elevated' | 'Safety Hazard';
