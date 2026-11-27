@@ -1,0 +1,6 @@
+{
+  "name": "CivicLedger",
+  "description": "Local neighborhood problem reporting, interactive district map, and municipal issue tracking portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
