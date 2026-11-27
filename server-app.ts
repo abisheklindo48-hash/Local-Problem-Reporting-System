@@ -2,11 +2,12 @@ import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import {
   TAMIL_NADU_DISTRICTS,
+  TAMIL_NADU_SUB_DISTRICTS,
 } from './src/types.ts';
 import type {
   AuthUser,
@@ -32,6 +33,7 @@ interface StoredUser {
   email: string;
   role: UserRole;
   ward?: CityWard;
+  subDistrict?: string;
   department?: MunicipalDepartment;
   passwordHash: string;
   createdAt: string;
@@ -49,11 +51,31 @@ const DATA_DIR = IS_VERCEL
   : path.resolve(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'reports.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const SECRET_FILE = path.join(DATA_DIR, '.session-secret');
 
-const SESSION_SECRET =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
-    ? process.env.SESSION_SECRET
-    : crypto.randomBytes(32).toString('hex');
+function loadOrCreateSessionSecret(): string {
+  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
+    return process.env.SESSION_SECRET;
+  }
+  try {
+    if (!existsSync(DATA_DIR)) {
+      mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (existsSync(SECRET_FILE)) {
+      const existing = readFileSync(SECRET_FILE, 'utf8').trim();
+      if (existing.length >= 32) {
+        return existing;
+      }
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    writeFileSync(SECRET_FILE, generated, { encoding: 'utf8', mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
+const SESSION_SECRET = loadOrCreateSessionSecret();
 
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 
@@ -116,6 +138,7 @@ function signToken(user: AuthUser): string {
   const payload = {
     sub: user.id,
     role: user.role,
+    user,
     exp: Date.now() + TOKEN_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -126,7 +149,9 @@ function signToken(user: AuthUser): string {
   return `${encoded}.${sig}`;
 }
 
-function verifyTokenSignature(token: string): { sub: string; role: UserRole; exp: number } | null {
+function verifyTokenSignature(
+  token: string
+): { sub: string; role: UserRole; user?: AuthUser; exp: number } | null {
   const dotIdx = token.indexOf('.');
   if (dotIdx <= 0) return null;
   const encoded = token.slice(0, dotIdx);
@@ -217,9 +242,14 @@ async function mutateIssues<T>(mutator: (issues: StoredIssue[]) => T): Promise<T
   const run = writeQueue.then(async () => {
     const issues = await ensureStore();
     const result = mutator(issues);
-    const tmpFile = `${DATA_FILE}.tmp`;
-    await fs.writeFile(tmpFile, JSON.stringify(issues, null, 2), 'utf8');
-    await fs.rename(tmpFile, DATA_FILE);
+    const tmpFile = `${DATA_FILE}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      await fs.writeFile(tmpFile, JSON.stringify(issues, null, 2), 'utf8');
+      await fs.rename(tmpFile, DATA_FILE);
+    } catch (err) {
+      await fs.unlink(tmpFile).catch(() => undefined);
+      throw err;
+    }
     return result;
   });
   writeQueue = run.then(
@@ -234,9 +264,14 @@ async function mutateUsers<T>(mutator: (users: StoredUser[]) => T): Promise<T> {
     const users = await ensureUsers();
     const result = mutator(users);
 
-    const tmpUsers = `${USERS_FILE}.tmp`;
-    await fs.writeFile(tmpUsers, JSON.stringify(users, null, 2), 'utf8');
-    await fs.rename(tmpUsers, USERS_FILE);
+    const tmpUsers = `${USERS_FILE}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      await fs.writeFile(tmpUsers, JSON.stringify(users, null, 2), 'utf8');
+      await fs.rename(tmpUsers, USERS_FILE);
+    } catch (err) {
+      await fs.unlink(tmpUsers).catch(() => undefined);
+      throw err;
+    }
 
     return result;
   });
@@ -285,8 +320,14 @@ async function resolveBearerUser(req: Request): Promise<AuthUser | null> {
 
   const users = await readUsers();
   const found = users.find((u) => u.id === payload.sub);
-  if (!found || found.role !== payload.role) return null;
-  return toAuthUser(found);
+  if (found) {
+    if (found.role !== payload.role) return null;
+    return toAuthUser(found);
+  }
+  if (IS_VERCEL && payload.user && payload.user.id === payload.sub && payload.user.role === payload.role) {
+    return payload.user;
+  }
+  return null;
 }
 
 async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
@@ -325,6 +366,26 @@ async function requireEmployee(req: AuthenticatedRequest, res: Response, next: N
 
 export function createApiApp(): Express {
   const app = express();
+  // Guard against serverless platforms (e.g. Vercel) that pre-parse req.body
+  // before forwarding to Express without setting req._body.
+  app.use((req: Request & { _body?: boolean }, _res: Response, next: NextFunction) => {
+    if (typeof req.body === 'string' && req.body.trim().startsWith('{')) {
+      try {
+        req.body = JSON.parse(req.body);
+        req._body = true;
+      } catch {
+        // Let express.json handle invalid JSON
+      }
+    } else if (
+      req.body !== undefined &&
+      req.body !== null &&
+      typeof req.body === 'object' &&
+      !Buffer.isBuffer(req.body)
+    ) {
+      req._body = true;
+    }
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/auth/me', async (req: Request, res: Response) => {
@@ -343,7 +404,8 @@ export function createApiApp(): Express {
       const name = sanitizeText(body.name, 60);
       const email = sanitizeText(body.email, 120).toLowerCase();
       const password = typeof body.password === 'string' ? body.password : '';
-      const ward = sanitizeText(body.ward, 64) as CityWard;
+      const ward = (sanitizeText(body.ward, 64) || 'Chennai') as CityWard;
+      const rawSubDistrict = sanitizeText(body.subDistrict, 64);
       const department = sanitizeText(body.department, 64) as MunicipalDepartment;
 
       if (!role) {
@@ -363,9 +425,23 @@ export function createApiApp(): Express {
         return;
       }
 
-      if (role === 'citizen' && ward && !VALID_WARDS.has(ward)) {
+      if (role === 'citizen' && !VALID_WARDS.has(ward)) {
         res.status(400).json({ error: 'Please select a valid Tamil Nadu district.' });
         return;
+      }
+
+      let subDistrict: string | undefined;
+      if (role === 'citizen') {
+        const validSubs = TAMIL_NADU_SUB_DISTRICTS[ward] ?? [];
+        if (rawSubDistrict) {
+          if (validSubs.length > 0 && !validSubs.includes(rawSubDistrict)) {
+            res.status(400).json({ error: `Please select a valid sub-district in ${ward}.` });
+            return;
+          }
+          subDistrict = rawSubDistrict;
+        } else if (validSubs.length > 0) {
+          subDistrict = validSubs[0];
+        }
       }
 
       if (role === 'employee') {
@@ -390,7 +466,8 @@ export function createApiApp(): Express {
           name,
           email,
           role,
-          ward: role === 'citizen' ? (ward || 'Chennai') : undefined,
+          ward: role === 'citizen' ? ward : undefined,
+          subDistrict: role === 'citizen' ? subDistrict : undefined,
           department: role === 'employee' ? department : undefined,
           passwordHash: hashSecret(password),
           createdAt: new Date().toISOString(),
@@ -456,6 +533,7 @@ export function createApiApp(): Express {
       const status = sanitizeText(req.query.status, 32);
       const category = sanitizeText(req.query.category, 64);
       const ward = sanitizeText(req.query.ward, 64);
+      const subDistrict = sanitizeText(req.query.subDistrict, 64);
       const q = sanitizeText(req.query.q, 100).toLowerCase();
 
       const all = await readIssues();
@@ -463,8 +541,9 @@ export function createApiApp(): Express {
         if (status && status !== 'All' && item.status !== status) return false;
         if (category && category !== 'All' && item.category !== category) return false;
         if (ward && ward !== 'All' && item.ward !== ward) return false;
+        if (subDistrict && subDistrict !== 'All' && item.subDistrict !== subDistrict) return false;
         if (q) {
-          const hay = `${item.trackingId} ${item.title} ${item.description} ${item.address} ${item.ward} ${item.category}`.toLowerCase();
+          const hay = `${item.trackingId} ${item.title} ${item.description} ${item.address} ${item.ward} ${item.subDistrict ?? ''} ${item.category}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -506,6 +585,7 @@ export function createApiApp(): Express {
       const description = sanitizeText(body.description, 1500);
       const category = sanitizeText(body.category, 64) as IssueCategory;
       const ward = sanitizeText(body.ward, 64) as CityWard;
+      const rawSubDistrict = sanitizeText(body.subDistrict, 64);
       const address = sanitizeText(body.address, 180);
       const priority = (sanitizeText(body.priority, 32) || 'Routine') as IssuePriority;
 
@@ -525,6 +605,19 @@ export function createApiApp(): Express {
         res.status(400).json({ error: 'Please select a valid Tamil Nadu district.' });
         return;
       }
+
+      const validSubs = TAMIL_NADU_SUB_DISTRICTS[ward] ?? [];
+      let subDistrict: string | undefined;
+      if (rawSubDistrict) {
+        if (validSubs.length > 0 && !validSubs.includes(rawSubDistrict)) {
+          res.status(400).json({ error: `Please select a valid sub-district in ${ward}.` });
+          return;
+        }
+        subDistrict = rawSubDistrict;
+      } else if (validSubs.length > 0) {
+        subDistrict = validSubs[0];
+      }
+
       if (address.length < 4) {
         res.status(400).json({ error: 'Please provide a street address or landmark.' });
         return;
@@ -569,6 +662,7 @@ export function createApiApp(): Express {
           description,
           category,
           ward,
+          subDistrict,
           address,
           coordinates: { x, y },
           status: 'Open',
@@ -586,7 +680,7 @@ export function createApiApp(): Express {
               timestamp: nowIso,
               label: 'Report Submitted',
               actor: `${user.name} (${actorRoleLabel})`,
-              note: `Routed to ${dept}.`,
+              note: `Logged for ${subDistrict ? `${subDistrict}, ` : ''}${ward} · Routed to ${dept}.`,
               statusSnapshot: 'Open',
             },
           ],
@@ -759,6 +853,21 @@ export function createApiApp(): Express {
       console.error('PATCH /api/issues/:id/triage failed:', err);
       res.status(500).json({ error: 'Unable to update triage record.' });
     }
+  });
+
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('API middleware error:', err);
+    const status =
+      typeof (err as { status?: unknown })?.status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    const message =
+      status === 413
+        ? 'Uploaded payload is too large (max 1 MB).'
+        : status === 400
+        ? 'Invalid request payload.'
+        : 'Unexpected server error.';
+    res.status(status).json({ error: message });
   });
 
   return app;

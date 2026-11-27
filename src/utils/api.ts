@@ -83,6 +83,7 @@ export async function signupAccount(payload: {
   email: string;
   password: string;
   ward?: CityWard;
+  subDistrict?: string;
   department?: MunicipalDepartment;
 }): Promise<{ token: string; user: AuthUser }> {
   const res = await fetch('/api/auth/signup', {
@@ -120,12 +121,16 @@ export async function fetchIssues(filters?: {
   status?: string;
   category?: string;
   ward?: string;
+  subDistrict?: string;
   q?: string;
 }): Promise<PublicIssue[]> {
   const params = new URLSearchParams();
   if (filters?.status && filters.status !== 'All') params.set('status', filters.status);
   if (filters?.category && filters.category !== 'All') params.set('category', filters.category);
   if (filters?.ward && filters.ward !== 'All') params.set('ward', filters.ward);
+  if (filters?.subDistrict && filters.subDistrict !== 'All') {
+    params.set('subDistrict', filters.subDistrict);
+  }
   if (filters?.q) params.set('q', filters.q);
 
   const qs = params.toString();

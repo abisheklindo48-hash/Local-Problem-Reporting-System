@@ -380,7 +380,10 @@ export function DistrictMap({
               <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
                 <span>{selectedIssue.category}</span>
                 <span aria-hidden="true">·</span>
-                <span>{selectedIssue.ward} District</span>
+                <span>
+                  {selectedIssue.subDistrict ? `${selectedIssue.subDistrict}, ` : ''}
+                  {selectedIssue.ward} District
+                </span>
               </div>
               <h3 className="font-display text-lg font-semibold text-slate-900 leading-snug">
                 {selectedIssue.title}

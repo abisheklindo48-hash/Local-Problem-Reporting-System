@@ -104,7 +104,8 @@ export function IssueDetailModal({
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
                 <MapPin className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                {issue.address} ({issue.ward})
+                {issue.address} ({issue.subDistrict ? `${issue.subDistrict}, ` : ''}
+                {issue.ward})
               </span>
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1.5">

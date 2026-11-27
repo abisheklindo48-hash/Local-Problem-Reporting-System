@@ -121,7 +121,10 @@ export function TrackReportView({ allIssues, onInspectIssue }: TrackReportViewPr
                 <span aria-hidden="true">·</span>
                 <span>{foundIssue.category}</span>
                 <span aria-hidden="true">·</span>
-                <span>{foundIssue.ward}</span>
+                <span>
+                  {foundIssue.subDistrict ? `${foundIssue.subDistrict}, ` : ''}
+                  {foundIssue.ward}
+                </span>
               </div>
               <StatusLabel status={foundIssue.status} />
             </div>

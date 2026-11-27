@@ -4,6 +4,7 @@ import { X, User, ShieldCheck } from 'lucide-react';
 import {
   ASSIGNABLE_DEPARTMENTS,
   CITY_WARDS,
+  getSubDistricts,
 } from '../types';
 import type {
   AuthUser,
@@ -37,6 +38,7 @@ export function AuthModal({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [ward, setWard] = useState<CityWard>('Chennai');
+  const [subDistrict, setSubDistrict] = useState<string>(() => getSubDistricts('Chennai')[0]);
   const [department, setDepartment] = useState<MunicipalDepartment>('Public Works - Paving');
 
   const [submitting, setSubmitting] = useState(false);
@@ -72,6 +74,7 @@ export function AuthModal({
               email: email.trim(),
               password,
               ward: role === 'citizen' ? ward : undefined,
+              subDistrict: role === 'citizen' ? subDistrict : undefined,
               department: role === 'employee' ? department : undefined,
             });
       onAuthenticated(result.user);
@@ -222,29 +225,53 @@ export function AuthModal({
                   maxLength={60}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder={role === 'employee' ? 'e.g., Marcus Vance' : 'e.g., Elena Rostova'}
+                  placeholder={role === 'employee' ? 'e.g., Karthik Sundaram' : 'e.g., Meenakshi Devi'}
                   className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
                 />
               </div>
             )}
 
             {mode === 'signup' && role === 'citizen' && (
-              <div>
-                <label htmlFor="auth-ward" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Home District (Tamil Nadu)
-                </label>
-                <select
-                  id="auth-ward"
-                  value={ward}
-                  onChange={(e) => setWard(e.target.value as CityWard)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
-                >
-                  {CITY_WARDS.map((w) => (
-                    <option key={w} value={w}>
-                      {w}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="auth-ward" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Home District (Tamil Nadu)
+                  </label>
+                  <select
+                    id="auth-ward"
+                    value={ward}
+                    onChange={(e) => {
+                      const nextWard = e.target.value as CityWard;
+                      setWard(nextWard);
+                      setSubDistrict(getSubDistricts(nextWard)[0] ?? nextWard);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
+                  >
+                    {CITY_WARDS.map((w) => (
+                      <option key={w} value={w}>
+                        {w}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="auth-subdistrict" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Sub-District (Taluk)
+                  </label>
+                  <select
+                    id="auth-subdistrict"
+                    value={subDistrict}
+                    onChange={(e) => setSubDistrict(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
+                  >
+                    {getSubDistricts(ward).map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             )}
 

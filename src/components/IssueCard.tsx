@@ -25,7 +25,10 @@ export function IssueCard({ issue, onSelect, onToggleUpvote }: IssueCardProps) {
             <span aria-hidden="true">·</span>
             <span className="truncate">{issue.category}</span>
             <span aria-hidden="true">·</span>
-            <span>{issue.ward}</span>
+            <span>
+              {issue.ward}
+              {issue.subDistrict ? ` · ${issue.subDistrict}` : ''}
+            </span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">{formatRelativeTime(issue.createdAt)}</span>
           </div>

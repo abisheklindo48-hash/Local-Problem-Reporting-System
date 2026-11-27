@@ -162,7 +162,9 @@ export function TriageDesk({
                     <td className="py-3 px-4 min-w-[220px]">
                       <div className="font-medium text-slate-900 line-clamp-1">{issue.title}</div>
                       <div className="text-xs text-slate-500 truncate">
-                        {issue.address} · {issue.ward} · {formatRelativeTime(issue.createdAt)}
+                        {issue.address} ·{' '}
+                        {issue.subDistrict ? `${issue.subDistrict}, ` : ''}
+                        {issue.ward} · {formatRelativeTime(issue.createdAt)}
                       </div>
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-700 whitespace-nowrap">
@@ -207,7 +209,9 @@ export function TriageDesk({
                 {selectedIssue.title}
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                {selectedIssue.address} · {selectedIssue.ward}
+                {selectedIssue.address} ·{' '}
+                {selectedIssue.subDistrict ? `${selectedIssue.subDistrict}, ` : ''}
+                {selectedIssue.ward}
               </p>
             </div>
 

@@ -3,8 +3,15 @@ import { Search, SlidersHorizontal, AlertTriangle } from 'lucide-react';
 import {
   CITY_WARDS,
   ISSUE_CATEGORIES,
+  getSubDistricts,
 } from './types';
-import type { AuthUser, IssueStatus, PublicIssue, UserRole } from './types';
+import type {
+  AuthUser,
+  IssueStatus,
+  PublicIssue,
+  TamilNaduDistrict,
+  UserRole,
+} from './types';
 import { Navbar } from './components/Navbar';
 import type { ActiveTab } from './components/Navbar';
 import { IssueCard } from './components/IssueCard';
@@ -52,6 +59,7 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<'All' | IssueStatus>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [wardFilter, setWardFilter] = useState<string>('All');
+  const [subDistrictFilter, setSubDistrictFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('upvotes');
 
@@ -168,8 +176,9 @@ export default function App() {
       if (statusFilter !== 'All' && item.status !== statusFilter) return false;
       if (categoryFilter !== 'All' && item.category !== categoryFilter) return false;
       if (wardFilter !== 'All' && item.ward !== wardFilter) return false;
+      if (subDistrictFilter !== 'All' && item.subDistrict !== subDistrictFilter) return false;
       if (q) {
-        const hay = `${item.trackingId} ${item.title} ${item.description} ${item.address} ${item.ward} ${item.category}`.toLowerCase();
+        const hay = `${item.trackingId} ${item.title} ${item.description} ${item.address} ${item.ward} ${item.subDistrict ?? ''} ${item.category}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -186,7 +195,7 @@ export default function App() {
       }
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [issues, statusFilter, categoryFilter, wardFilter, searchQuery, sortMode]);
+  }, [issues, statusFilter, categoryFilter, wardFilter, subDistrictFilter, searchQuery, sortMode]);
 
   const stats = useMemo(() => {
     const openCount = issues.filter((i) => i.status === 'Open').length;
@@ -215,6 +224,7 @@ export default function App() {
     setStatusFilter('All');
     setCategoryFilter('All');
     setWardFilter('All');
+    setSubDistrictFilter('All');
     setSearchQuery('');
   };
 
@@ -241,7 +251,9 @@ export default function App() {
               <span className="font-medium text-slate-700">
                 {currentUser.role === 'employee'
                   ? `Municipal Employee (${currentUser.department})`
-                  : `Citizen (${currentUser.ward || 'Tamil Nadu'})`}
+                  : `Citizen (${currentUser.ward || 'Tamil Nadu'}${
+                      currentUser.subDistrict ? ` · ${currentUser.subDistrict}` : ''
+                    })`}
               </span>
             </div>
           ) : (
@@ -433,7 +445,10 @@ export default function App() {
 
                     <select
                       value={wardFilter}
-                      onChange={(e) => setWardFilter(e.target.value)}
+                      onChange={(e) => {
+                        setWardFilter(e.target.value);
+                        setSubDistrictFilter('All');
+                      }}
                       aria-label="Filter by Tamil Nadu district"
                       className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-blue-700"
                     >
@@ -444,6 +459,22 @@ export default function App() {
                         </option>
                       ))}
                     </select>
+
+                    {wardFilter !== 'All' && (
+                      <select
+                        value={subDistrictFilter}
+                        onChange={(e) => setSubDistrictFilter(e.target.value)}
+                        aria-label="Filter by sub-district"
+                        className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-blue-700"
+                      >
+                        <option value="All">All Sub-Districts</option>
+                        {getSubDistricts(wardFilter as TamilNaduDistrict).map((sub) => (
+                          <option key={sub} value={sub}>
+                            {sub}
+                          </option>
+                        ))}
+                      </select>
+                    )}
 
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-200 rounded-lg bg-slate-50">
                       <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />

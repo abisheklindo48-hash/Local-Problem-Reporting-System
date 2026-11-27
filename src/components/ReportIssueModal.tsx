@@ -8,6 +8,7 @@ import {
   getDistrictAddress,
   getDistrictCoordinates,
   getDistrictLandmark,
+  getSubDistricts,
 } from '../types';
 import type {
   AuthUser,
@@ -63,10 +64,17 @@ async function compressImageFile(file: File): Promise<string> {
 
 export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssueModalProps) {
   const initialDistrict: CityWard = currentUser.ward || 'Chennai';
+  const initialSubDistricts = getSubDistricts(initialDistrict);
+  const initialSubDistrict =
+    currentUser.subDistrict && initialSubDistricts.includes(currentUser.subDistrict)
+      ? currentUser.subDistrict
+      : initialSubDistricts[0];
+
   const [category, setCategory] = useState<IssueCategory>('Roads & Potholes');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [ward, setWard] = useState<CityWard>(initialDistrict);
+  const [subDistrict, setSubDistrict] = useState<string>(initialSubDistrict);
   const [address, setAddress] = useState(() => getDistrictAddress(initialDistrict));
   const [coords, setCoords] = useState<{ x: number; y: number }>(() =>
     getDistrictCoordinates(initialDistrict)
@@ -81,6 +89,10 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
     const prevDefault = getDistrictAddress(prevDist);
     if (!address.trim() || address.trim() === prevDefault) {
       setAddress(getDistrictAddress(nextDist));
+    }
+    if (prevDist !== nextDist) {
+      const nextSubs = getSubDistricts(nextDist);
+      setSubDistrict(nextSubs[0] ?? nextDist);
     }
   };
 
@@ -123,6 +135,7 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
         description: description.trim(),
         category,
         ward,
+        subDistrict,
         address: address.trim(),
         coordinates: coords,
         priority,
@@ -190,7 +203,9 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
             <div className="border border-slate-200 rounded-xl p-4 space-y-2 text-sm">
               <div className="font-semibold text-slate-900">{submittedIssue.title}</div>
               <div className="text-slate-600">
-                {submittedIssue.address} · {submittedIssue.ward}
+                {submittedIssue.address} ·{' '}
+                {submittedIssue.subDistrict ? `${submittedIssue.subDistrict}, ` : ''}
+                {submittedIssue.ward}
               </div>
               <div className="text-xs text-slate-500">
                 Status: {submittedIssue.status} · Priority: {submittedIssue.priority}
@@ -249,8 +264,8 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
               />
             </div>
 
-            {/* District & Street Address */}
-            <div className="space-y-2.5">
+            {/* District, Sub-District & Street Address */}
+            <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="report-ward" className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -276,20 +291,38 @@ export function ReportIssueModal({ currentUser, onClose, onCreated }: ReportIssu
                 </div>
 
                 <div>
-                  <label htmlFor="report-address" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    District &amp; Street Address
+                  <label htmlFor="report-subdistrict" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Sub-District (Taluk)
                   </label>
-                  <input
-                    id="report-address"
-                    type="text"
-                    required
-                    maxLength={180}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder={`e.g., ${getDistrictLandmark(ward)}`}
+                  <select
+                    id="report-subdistrict"
+                    value={subDistrict}
+                    onChange={(e) => setSubDistrict(e.target.value)}
                     className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
-                  />
+                  >
+                    {getSubDistricts(ward).map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="report-address" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  District &amp; Street Address
+                </label>
+                <input
+                  id="report-address"
+                  type="text"
+                  required
+                  maxLength={180}
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder={`e.g., ${getDistrictLandmark(ward)}`}
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
+                />
               </div>
 
               <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
