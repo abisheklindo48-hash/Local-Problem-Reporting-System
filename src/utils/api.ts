@@ -56,13 +56,31 @@ function buildHeaders(includeJson = true): HeadersInit {
   return headers;
 }
 
+async function parseJsonResponse<T>(res: Response, fallbackError: string): Promise<T> {
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      if (!res.ok) {
+        throw new Error(`${fallbackError} (HTTP ${res.status})`);
+      }
+      throw new Error('Server returned an unexpected non-JSON response.');
+    }
+  }
+
+  if (!res.ok) {
+    const errObj = data as { error?: string } | null;
+    throw new Error(errObj?.error || `${fallbackError} (HTTP ${res.status})`);
+  }
+
+  return data as T;
+}
+
 export async function fetchAuthConfig(): Promise<AuthConfigStatus> {
   const res = await fetch('/api/auth/config');
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to load sign-in options.');
-  }
-  return data;
+  return parseJsonResponse<AuthConfigStatus>(res, 'Unable to load sign-in options.');
 }
 
 export async function signupAccount(payload: {
@@ -79,10 +97,10 @@ export async function signupAccount(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to create account.');
-  }
+  const data = await parseJsonResponse<{ token: string; user: AuthUser }>(
+    res,
+    'Unable to create account.'
+  );
   setAuthToken(data.token);
   return data;
 }
@@ -97,10 +115,10 @@ export async function loginAccount(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to sign in.');
-  }
+  const data = await parseJsonResponse<{ token: string; user: AuthUser }>(
+    res,
+    'Unable to sign in.'
+  );
   setAuthToken(data.token);
   return data;
 }
@@ -121,10 +139,10 @@ export async function fetchIssues(filters?: {
   const res = await fetch(`/api/issues${qs ? `?${qs}` : ''}`, {
     headers: buildHeaders(false),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Failed to load issues.');
-  }
+  const data = await parseJsonResponse<{ issues: PublicIssue[] }>(
+    res,
+    'Failed to load issues.'
+  );
   return data.issues;
 }
 
@@ -132,10 +150,7 @@ export async function lookupIssueByTracking(trackingOrId: string): Promise<Publi
   const res = await fetch(`/api/issues/${encodeURIComponent(trackingOrId.trim())}`, {
     headers: buildHeaders(false),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Report not found.');
-  }
+  const data = await parseJsonResponse<{ issue: PublicIssue }>(res, 'Report not found.');
   return data.issue;
 }
 
@@ -145,10 +160,7 @@ export async function createIssue(payload: CreateIssuePayload): Promise<PublicIs
     headers: buildHeaders(true),
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to submit report.');
-  }
+  const data = await parseJsonResponse<{ issue: PublicIssue }>(res, 'Unable to submit report.');
   saveTrackingId(data.issue.trackingId);
   return data.issue;
 }
@@ -158,10 +170,10 @@ export async function toggleUpvote(issueId: string): Promise<PublicIssue> {
     method: 'POST',
     headers: buildHeaders(true),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to update endorsement.');
-  }
+  const data = await parseJsonResponse<{ issue: PublicIssue }>(
+    res,
+    'Unable to update endorsement.'
+  );
   return data.issue;
 }
 
@@ -174,10 +186,7 @@ export async function addIssueComment(
     headers: buildHeaders(true),
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to post note.');
-  }
+  const data = await parseJsonResponse<{ issue: PublicIssue }>(res, 'Unable to post note.');
   return data.issue;
 }
 
@@ -195,10 +204,10 @@ export async function updateIssueTriage(
     headers: buildHeaders(true),
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to update triage record.');
-  }
+  const data = await parseJsonResponse<{ issue: PublicIssue }>(
+    res,
+    'Unable to update triage record.'
+  );
   return data.issue;
 }
 
