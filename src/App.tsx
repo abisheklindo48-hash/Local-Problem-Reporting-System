@@ -194,7 +194,7 @@ export default function App() {
     const resolvedItems = issues.filter((i) => i.status === 'Resolved');
     const resolvedCount = resolvedItems.length;
 
-    let avgDays = '2.4 days';
+    let avgDays = '—';
     const durations = resolvedItems
       .map((i) => {
         if (!i.resolvedAt) return null;
@@ -514,19 +514,25 @@ export default function App() {
               {!loading && !error && filteredIssues.length === 0 && (
                 <div className="bg-white border border-slate-200 rounded-xl py-14 px-6 text-center max-w-xl mx-auto">
                   <h2 className="font-display text-lg font-semibold text-slate-900">
-                    No matching reports found
+                    {issues.length === 0
+                      ? 'No problems reported yet'
+                      : 'No matching reports found'}
                   </h2>
                   <p className="mt-1.5 text-sm text-slate-600">
-                    Adjust your ward, category, or search filters, or submit a new local issue for municipal inspection.
+                    {issues.length === 0
+                      ? 'Be the first resident or crew member to log a local street, lighting, or park issue.'
+                      : 'Adjust your ward, category, or search filters, or submit a new local issue for municipal inspection.'}
                   </p>
                   <div className="mt-5 flex items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      className="px-4 py-2 text-xs font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer"
-                    >
-                      Clear Filters
-                    </button>
+                    {issues.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        className="px-4 py-2 text-xs font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer"
+                      >
+                        Clear Filters
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={handleOpenReport}

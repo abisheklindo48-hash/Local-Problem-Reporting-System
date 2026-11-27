@@ -44,23 +44,7 @@ export function TrackReportView({ allIssues, onInspectIssue }: TrackReportViewPr
             Look Up Tracking ID
           </h2>
           <p className="text-sm text-slate-600 mt-1">
-            Enter a CivicLedger reference number (for example,{' '}
-            <button
-              type="button"
-              onClick={() => setQueryId('CL-2041')}
-              className="font-mono text-blue-700 hover:underline cursor-pointer"
-            >
-              CL-2041
-            </button>{' '}
-            or{' '}
-            <button
-              type="button"
-              onClick={() => setQueryId('CL-2036')}
-              className="font-mono text-blue-700 hover:underline cursor-pointer"
-            >
-              CL-2036
-            </button>
-            ) to view crew assignment and timestamped updates.
+            Enter a CivicLedger reference number (for example, <span className="font-mono">CL-2049</span>) to view crew assignment and timestamped updates.
           </p>
 
           <form onSubmit={handleLookup} className="mt-4 flex gap-2">
@@ -73,7 +57,7 @@ export function TrackReportView({ allIssues, onInspectIssue }: TrackReportViewPr
                 type="text"
                 value={queryId}
                 onChange={(e) => setQueryId(e.target.value)}
-                placeholder="CL-2041"
+                placeholder="Enter tracking ID (e.g. CL-2049)"
                 className="w-full pl-9 pr-3 py-2.5 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
